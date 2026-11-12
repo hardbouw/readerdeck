@@ -2,3 +2,4 @@
 *.pdf binary
 *.png binary
 *.dylib binary
+*.bat text eol=crlf
