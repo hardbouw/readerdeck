@@ -1,3 +1,4 @@
+import CommonCrypto
 import CoreGraphics
 import Foundation
 import Testing
@@ -15,6 +16,32 @@ enum TestCorpus {
 }
 
 let corpusMissing = "corpus missing: run tools/make_corpus.sh"
+
+/// Fails clearly when a generated test file was saved over (e.g. by opening
+/// it in the app and saving), instead of confusing form/value failures.
+@Suite(.enabled(if: TestCorpus.present, Comment(rawValue: corpusMissing)))
+struct CorpusIntegrityTests {
+    @Test func generatedFilesMatchManifest() throws {
+        let manifest = TestCorpus.dir.appendingPathComponent("MANIFEST.sha256")
+        guard let text = try? String(contentsOf: manifest, encoding: .utf8) else { return }  // older corpus: no manifest
+        var modified: [String] = []
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            let name = parts[1].trimmingCharacters(in: .whitespaces)
+            guard let data = try? Data(contentsOf: TestCorpus.url(name)) else { continue }
+            if sha256Hex(data) != parts[0] { modified.append(name) }
+        }
+        #expect(modified.isEmpty, "corpus files were modified after generation: \(modified). Delete them and run tools/make_corpus.sh")
+    }
+
+    private func sha256Hex(_ d: Data) -> String {
+        // Small dependency-free SHA-256 via CommonCrypto.
+        var digest = [UInt8](repeating: 0, count: 32)
+        d.withUnsafeBytes { _ = CC_SHA256($0.baseAddress, CC_LONG(d.count), &digest) }
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+}
 
 @Suite struct EncryptDictionaryTests {
     @Test func parsesIndirectDictionaryAndIgnoresNestedLength() {

@@ -99,5 +99,8 @@ tools/make_corpus.sh            # only missing files
 tools/make_corpus.sh --force    # everything
 ```
 
-Passwords are in `testpdfs/generated/passwords.json`. Files you must supply
+Passwords are in `testpdfs/generated/passwords.json`. To try the apps, open
+**copies** of these files: saving over a generated file makes the tests fail
+(`MANIFEST.sha256` records each file as generated); delete it and rerun
+`tools/make_corpus.sh` to restore it. Files you must supply
 by hand are listed in [testpdfs/manual/README.md](testpdfs/manual/README.md).

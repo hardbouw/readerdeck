@@ -403,6 +403,25 @@ def make_signed() -> None:
 
 # ---------------------------------------------------------------- main
 
+def write_manifest() -> None:
+    """SHA-256 of each file *as generated*. Entries are only written when a
+    file is (re)generated, so a file later saved over (e.g. by the app) is
+    detected by the tests instead of producing confusing failures."""
+    import hashlib
+    mf = OUT / "MANIFEST.sha256"
+    entries = {}
+    if mf.exists():
+        for line in mf.read_text().splitlines():
+            h, _, n = line.partition("  ")
+            if n:
+                entries[n] = h
+    for n in made:
+        entries[n] = hashlib.sha256((OUT / n).read_bytes()).hexdigest()
+    for p in OUT.glob("*.pdf"):
+        entries.setdefault(p.name, hashlib.sha256(p.read_bytes()).hexdigest())
+    mf.write_text("".join(f"{entries[n]}  {n}\n" for n in sorted(entries)))
+
+
 def main() -> int:
     global FORCE
     ap = argparse.ArgumentParser()
@@ -418,6 +437,7 @@ def main() -> int:
             step()
         except Exception as e:  # keep going; report at the end
             failed.append((getattr(step, "__name__", "step"), repr(e)))
+    write_manifest()
     pw = OUT / "passwords.json"
     pw.write_text(json.dumps(passwords, indent=2, sort_keys=True) + "\n")
     print(f"generated: {len(made)}  skipped(existing): {len(skipped)}  failed: {len(failed)}")
