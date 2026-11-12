@@ -106,3 +106,14 @@ See README.md. In short:
 - `macos/scripts/make-app.sh`
 - `android/scripts/run-poc.sh v8|plain`
 - `android/gw :app:installDebug`
+
+## Update: signing UX and rendering order (both apps)
+
+- **Left tool rail** (macOS and Android) with the common functions: tools, saved signatures, rotate, fit width, print, save.
+- **Signature placement:**
+  - Tapping or clicking a signature in the rail arms one placement.
+  - The next click on a page drops it as a movable, resizable overlay. Drag it to move it, drag the corner handle to resize it.
+  - Further page clicks do not place more; only clicking the signature in the rail again does.
+  - Return, Place, a click outside it, a tool change, Save or Print writes it into the PDF; Delete, Esc or Remove discards it.
+- **Annotations always render on top of form fields.** PDFium's `FPDF_FFLDraw` paints form fields after all other annotations, so a signature over a field was hidden. Pages with annotations are now rendered with and without them; after the fields are drawn, every pixel the annotations changed is copied back on top. Pages without annotations still render in a single pass.
+- **Tests:** `stampRendersAboveFormFields` (macOS) and `stampAboveFormFields` (Android). In the saved file the stamp follows the widgets in /Annots, so poppler also draws it on top (checked).
