@@ -24,3 +24,15 @@ testpdfs/generated/
 # Hand-supplied files: third-party PDFs of unknown licence never go in git
 testpdfs/manual/*
 !testpdfs/manual/README.md
+
+# macOS app bundle builds
+macos/build/
+macos/.build-release-*/
+
+# Android
+android/ThirdParty/
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.poc-out/
+android/.kotlin/
