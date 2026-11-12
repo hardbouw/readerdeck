@@ -148,6 +148,15 @@ final class PagesView: NSView {
     // MARK: keyboard → focused form field
 
     override func keyDown(with event: NSEvent) {
+        // signature placement: Return fixes it, Delete/Esc removes it
+        if model.pendingSignature != nil {
+            switch Int(event.keyCode) {
+            case 36, 76: model.commitPendingSignature(); return
+            case 51, 117, 53: model.discardPendingSignature(); return
+            default: break
+            }
+        }
+        if model.armedSignature != nil, event.keyCode == 53 { model.cancelArmedSignature(); return }
         let mods = event.modifierFlags
         var fm: FormModifiers = []
         if mods.contains(.shift) { fm.insert(.shift) }
@@ -281,6 +290,18 @@ final class PageView: NSView {
             NSColor.selectedTextBackgroundColor.withAlphaComponent(0.5).setFill()
             for r in model.selectionRects { scaled(r).fill(using: .multiply) }
         }
+        // pending (movable) signature
+        if let ps = model.pendingSignature, ps.page == index {
+            let r = scaled(ps.rect)
+            drawImage(ctx, ps.image, in: r)
+            let border = NSBezierPath(rect: r.insetBy(dx: -2, dy: -2))
+            border.lineWidth = 1.5
+            border.setLineDash([5, 3], count: 2, phase: 0)
+            NSColor.controlAccentColor.setStroke()
+            border.stroke()
+            NSColor.controlAccentColor.setFill()
+            handleRect(r).fill()
+        }
         // in-progress ink
         if !inkStrokes.isEmpty {
             NSColor.systemBlue.setStroke()
@@ -292,6 +313,11 @@ final class PageView: NSView {
                 path.stroke()
             }
         }
+    }
+
+    /// Resize handle at the bottom-right corner of a (view-space) rect.
+    private func handleRect(_ r: CGRect) -> CGRect {
+        CGRect(x: r.maxX - 5, y: r.maxY - 5, width: 10, height: 10)
     }
 
     /// Draws a CGImage into a flipped view rect (CG images are bottom-up).
@@ -318,9 +344,28 @@ final class PageView: NSView {
         }
     }
 
+    /// Drag state for the pending signature: move (offset) or resize (anchor = top-left).
+    private enum SigDrag { case move(offset: CGSize), resize(origin: CGPoint, aspect: CGFloat) }
+    private var sigDrag: SigDrag?
+
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(owner)
         let p = displayPoint(e)
+        // A pending signature takes the click: drag it, resize it, or (click
+        // outside) fix it into the PDF. That click does nothing else.
+        if let ps = model.pendingSignature {
+            let z = model.zoom
+            let view = CGRect(x: ps.rect.minX * z, y: ps.rect.minY * z, width: ps.rect.width * z, height: ps.rect.height * z)
+            let v = CGPoint(x: p.x * z, y: p.y * z)
+            if ps.page == index && handleRect(view).insetBy(dx: -4, dy: -4).contains(v) {
+                sigDrag = .resize(origin: ps.rect.origin, aspect: ps.rect.width / max(ps.rect.height, 1))
+            } else if ps.page == index && ps.rect.contains(p) {
+                sigDrag = .move(offset: CGSize(width: p.x - ps.rect.minX, height: p.y - ps.rect.minY))
+            } else {
+                model.commitPendingSignature()
+            }
+            return
+        }
         switch owner.tool {
         case .select, .highlight, .underline, .strikeOut:
             model.mouseDown(page: index, at: p, clickCount: e.clickCount, shift: e.modifierFlags.contains(.shift))
@@ -335,16 +380,26 @@ final class PageView: NSView {
                 model.addText(page: index, at: p, text: text, fontSize: size)
             }
         case .signature:
-            if let sig = owner.signatures.selected {
-                model.addSignature(sig, page: index, centeredAt: p)
+            if model.armedSignature != nil {
+                model.placeArmedSignature(page: index, at: p)
             } else {
-                model.statusMessage = "Create or choose a signature first (Signature menu in the toolbar)."
+                model.statusMessage = "Click a signature in the sidebar to place it."
             }
         }
     }
 
     override func mouseDragged(with e: NSEvent) {
         let p = displayPoint(e)
+        if let drag = sigDrag, let ps = model.pendingSignature {
+            switch drag {
+            case .move(let off):
+                model.movePendingSignature(to: CGRect(x: p.x - off.width, y: p.y - off.height, width: ps.rect.width, height: ps.rect.height))
+            case .resize(let origin, let aspect):
+                let w = max(30, p.x - origin.x)
+                model.movePendingSignature(to: CGRect(x: origin.x, y: origin.y, width: w, height: w / aspect))
+            }
+            return
+        }
         switch owner.tool {
         case .ink:
             inkStrokes[inkStrokes.count - 1].append(p)
@@ -357,6 +412,8 @@ final class PageView: NSView {
 
     override func mouseUp(with e: NSEvent) {
         let p = displayPoint(e)
+        if sigDrag != nil { sigDrag = nil; return }
+        if model.pendingSignature != nil { return }
         switch owner.tool {
         case .ink:
             // a short pause groups strokes; commit each stroke immediately

@@ -18,6 +18,9 @@ enum Tool: String, CaseIterable, Identifiable {
         case .signature: "Signature"
         }
     }
+    /// Short label for the tool rail.
+    var shortLabel: String { self == .select ? "Select" : label }
+
     var symbol: String {
         switch self {
         case .select: "cursorarrow"
@@ -413,19 +416,104 @@ final class DocumentModel {
         }
     }
 
-    func addSignature(_ sig: Signature, page: Int, centeredAt display: CGPoint, width: Double = 160) {
-        guard let bitmap = sig.straightBGRA() else { statusMessage = "Signature image unreadable"; return }
-        let h = width * Double(bitmap.height) / Double(max(bitmap.width, 1))
-        let topLeft = CGPoint(x: display.x - width / 2, y: display.y - h / 2)
-        let bottomRight = CGPoint(x: display.x + width / 2, y: display.y + h / 2)
+    // MARK: signature placement
+    //
+    // Clicking a saved signature in the tool rail *arms* one placement. The
+    // next click on a page drops it as a pending, movable/resizable overlay
+    // (not yet in the PDF). Further page clicks do not place more: only
+    // clicking the signature in the rail again does. The pending signature is
+    // written into the PDF on Return, a click outside it, a tool change,
+    // arming another signature, save or print; Delete/Esc removes it.
+
+    struct PendingSignature {
+        var signature: Signature
+        var page: Int
+        /// Display points (zoom 1, top-left origin of the page as shown).
+        var rect: CGRect
+        let image: CGImage
+    }
+
+    private(set) var armedSignature: Signature?
+    private(set) var pendingSignature: PendingSignature?
+
+    func arm(_ sig: Signature) {
+        commitPendingSignature()
+        clearSelection()
+        armedSignature = sig
+        tool = .signature
+        generation += 1
+    }
+
+    func cancelArmedSignature() {
+        armedSignature = nil
+        if tool == .signature { tool = .select }
+        generation += 1
+    }
+
+    /// Tool change from the rail or menus; finishes any pending placement.
+    func setTool(_ t: Tool) {
+        commitPendingSignature()
+        armedSignature = nil
+        tool = t
+        generation += 1
+    }
+
+    /// Drops the armed signature centred on `display`, 160 pt wide.
+    func placeArmedSignature(page: Int, at display: CGPoint, width: Double = 160) {
+        guard let sig = armedSignature, let img = sig.cgImage else {
+            statusMessage = "Choose a signature in the sidebar first."
+            return
+        }
+        let h = width * Double(img.height) / Double(max(img.width, 1))
+        let rect = clamp(CGRect(x: display.x - width / 2, y: display.y - h / 2, width: width, height: h), page: page)
+        pendingSignature = PendingSignature(signature: sig, page: page, rect: rect, image: img)
+        armedSignature = nil
+        tool = .select  // further clicks on the page do not place another one
+        generation += 1
+    }
+
+    func movePendingSignature(to rect: CGRect) {
+        guard var p = pendingSignature else { return }
+        p.rect = clamp(rect, page: p.page)
+        pendingSignature = p
+        generation += 1
+    }
+
+    func discardPendingSignature() {
+        guard pendingSignature != nil else { return }
+        pendingSignature = nil
+        generation += 1
+    }
+
+    /// Writes the pending signature into the PDF as an image stamp.
+    func commitPendingSignature() {
+        guard let p = pendingSignature else { return }
+        pendingSignature = nil
+        generation += 1
+        guard let bitmap = p.signature.straightBGRA() else { statusMessage = "Signature image unreadable"; return }
+        let topLeft = CGPoint(x: p.rect.minX, y: p.rect.minY), bottomRight = CGPoint(x: p.rect.maxX, y: p.rect.maxY)
         enqueue { [self] in
-            guard let a = await pagePoint(page: page, display: topLeft), let b = await pagePoint(page: page, display: bottomRight) else { return }
+            guard let a = await pagePoint(page: p.page, display: topLeft), let b = await pagePoint(page: p.page, display: bottomRight) else { return }
             let rect = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
             do {
-                try await engine.addImage(page: page, bgra: bitmap.bytes, width: bitmap.width, height: bitmap.height, in: rect)
-                pagesChanged([page])
+                try await engine.addImage(page: p.page, bgra: bitmap.bytes, width: bitmap.width, height: bitmap.height, in: rect)
+                pagesChanged([p.page])
             } catch { statusMessage = "Placing signature failed: \(error)" }
         }
+    }
+
+    /// Keeps a rect (display points) inside its page.
+    private func clamp(_ r: CGRect, page: Int) -> CGRect {
+        guard let size = pageSizes[safe: page] else { return r }
+        let w = min(max(r.width, 20), size.width), h = min(max(r.height, 8), size.height)
+        return CGRect(x: min(max(0, r.minX), size.width - w), y: min(max(0, r.minY), size.height - h), width: w, height: h)
+    }
+
+    /// Commits pending work and waits until everything queued has run
+    /// (save and print must see the final document).
+    func finishPendingEdits() async {
+        commitPendingSignature()
+        await queue?.value
     }
 
     /// Non-widget annotation under a display point, if any.
@@ -554,6 +642,7 @@ final class DocumentModel {
     /// edits) so existing signatures stay valid; other files are rewritten.
     func save(to target: URL? = nil) async -> Bool {
         guard let dest = target ?? url else { return false }
+        await finishPendingEdits()
         do {
             await engine.killFormFocus()
             let data = try await engine.saveData(incremental: isSigned)

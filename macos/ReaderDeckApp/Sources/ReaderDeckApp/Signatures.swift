@@ -12,6 +12,11 @@ struct Signature: Identifiable, Hashable {
 
     var image: NSImage? { NSImage(contentsOf: url) }
 
+    var cgImage: CGImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(src, 0, nil)
+    }
+
     /// BGRA bytes with straight (non-premultiplied) alpha, as PDFium expects.
     func straightBGRA() -> (bytes: Data, width: Int, height: Int)? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),

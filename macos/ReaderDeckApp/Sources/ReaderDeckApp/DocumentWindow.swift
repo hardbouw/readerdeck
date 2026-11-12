@@ -62,12 +62,29 @@ struct DocumentWindow: View {
     }
 
     private var readyView: some View {
+        HStack(spacing: 0) {
+            ToolRail(model: model, signatures: signatures, showSignatures: $showSignatures,
+                     print: { printDocument() }, save: { Task { await save() } })
+            Divider()
+            splitView
+        }
+    }
+
+    private func printDocument() {
+        Task {
+            await model.finishPendingEdits()
+            Printing.printDocument(model, window: window)
+        }
+    }
+
+    private var splitView: some View {
         NavigationSplitView {
             Sidebar(model: model, tab: $sidebar)
                 .navigationSplitViewColumnWidth(min: 170, ideal: 210, max: 320)
         } detail: {
             VStack(spacing: 0) {
                 banners
+                placementHint
                 DocumentCanvas(model: model, signatures: signatures, zoom: model.zoom, generation: model.generation,
                                layoutGeneration: model.layoutGeneration, scrollRequestID: model.scrollRequestID,
                                fitWidthRequested: model.fitWidthRequested, tool: model.tool)
@@ -85,6 +102,25 @@ struct DocumentWindow: View {
         }
         .searchable(text: Bindable(model).searchQuery, placement: .toolbar, prompt: "Search")
         .onSubmit(of: .search) { sidebar = .search; model.runSearch() }
+    }
+
+    /// Instructions while a signature is armed or being positioned.
+    @ViewBuilder private var placementHint: some View {
+        if model.pendingSignature != nil {
+            hint("Drag the signature to move it, drag its corner to resize. Return or click outside to place it; Delete removes it.")
+        } else if model.armedSignature != nil {
+            hint("Click on the page where the signature should go. Esc cancels.")
+        }
+    }
+
+    private func hint(_ text: String) -> some View {
+        HStack {
+            Image(systemName: "signature")
+            Text(text).font(.callout)
+            Spacer()
+        }
+        .padding(8)
+        .background(Color.accentColor.opacity(0.18))
     }
 
     @ViewBuilder private var banners: some View {
@@ -122,32 +158,6 @@ struct DocumentWindow: View {
             }
             .frame(width: 70)
             Button { model.zoomIn() } label: { Image(systemName: "plus.magnifyingglass") }.help("Zoom in")
-        }
-        ToolbarItemGroup {
-            Picker("Tool", selection: Bindable(model).tool) {
-                ForEach(Tool.allCases) { t in Label(t.label, systemImage: t.symbol).tag(t) }
-            }
-            .pickerStyle(.segmented)
-            .labelStyle(.iconOnly)
-            .help("Tools: select/fill, highlight, underline, strike out, draw, note, add text, signature")
-            Menu {
-                ForEach(signatures.signatures) { sig in
-                    Button {
-                        signatures.selectedID = sig.id
-                        model.tool = .signature
-                    } label: {
-                        if let img = sig.image { Image(nsImage: img.resized(height: 24)) }
-                        Text(signatures.selectedID == sig.id ? "✓ Signature \(sig.id.suffix(4))" : "Signature \(sig.id.suffix(4))")
-                    }
-                }
-                Divider()
-                Button("Manage signatures…") { showSignatures = true }
-            } label: { Image(systemName: "signature") }
-            .help("Saved signatures")
-        }
-        ToolbarItemGroup {
-            Button { Printing.printDocument(model, window: window) } label: { Image(systemName: "printer") }.help("Print")
-            Button { Task { await save() } } label: { Image(systemName: "square.and.arrow.down") }.help("Save")
         }
     }
 
@@ -311,5 +321,80 @@ final class CloseGuard: NSObject {
     static func closeKeyWindow() {
         guard let w = NSApp.keyWindow else { return }
         if let g = registry[ObjectIdentifier(w)] { g.requestClose() } else { w.performClose(nil) }
+    }
+}
+
+/// Left rail with the common functions: tools, saved signatures (click one
+/// to place it once), page and file actions.
+struct ToolRail: View {
+    let model: DocumentModel
+    let signatures: SignatureStore
+    @Binding var showSignatures: Bool
+    let print: () -> Void
+    let save: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 2) {
+                section("Tools")
+                ForEach(Tool.allCases.filter { $0 != .signature }) { t in
+                    railButton(t.shortLabel, t.symbol, selected: model.tool == t && model.armedSignature == nil) { model.setTool(t) }
+                        .help(t.label)
+                }
+                section("Sign")
+                ForEach(signatures.signatures) { sig in
+                    Button { model.arm(sig) } label: {
+                        Group {
+                            if let img = sig.image {
+                                Image(nsImage: img).resizable().scaledToFit()
+                            } else {
+                                Image(systemName: "signature")
+                            }
+                        }
+                        .frame(width: 58, height: 26)
+                        .padding(4)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.white))
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .stroke(model.armedSignature?.id == sig.id ? Color.accentColor : Color.secondary.opacity(0.3),
+                                    lineWidth: model.armedSignature?.id == sig.id ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Place signature")
+                    .help("Place this signature (click it again to place another)")
+                }
+                railButton(signatures.signatures.isEmpty ? "New signature" : "Manage", "plus.circle", selected: false) { showSignatures = true }
+                section("Page")
+                railButton("Rotate", "rotate.right", selected: false) { model.rotate(model.currentPage, by: 1) }
+                railButton("Fit width", "arrow.left.and.right", selected: false) { model.fitWidth() }
+                section("File")
+                railButton("Print", "printer", selected: false, action: print)
+                railButton("Save", "square.and.arrow.down", selected: false, action: save)
+            }
+            .padding(.vertical, 8)
+        }
+        .frame(width: 78)
+        .background(.bar)
+    }
+
+    private func section(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 10).padding(.bottom, 2)
+    }
+
+    private func railButton(_ title: String, _ symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.system(size: 16))
+                Text(title).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(width: 66, height: 44)
+            .background(RoundedRectangle(cornerRadius: 7).fill(selected ? Color.accentColor.opacity(0.22) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
     }
 }

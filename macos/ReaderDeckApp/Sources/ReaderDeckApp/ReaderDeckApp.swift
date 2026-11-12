@@ -165,7 +165,12 @@ struct AppCommands: Commands {
             .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(doc?.state != .ready)
         }
         CommandGroup(replacing: .printItem) {
-            Button("Print…") { if let doc { Printing.printDocument(doc, window: NSApp.keyWindow) } }
+            Button("Print…") {
+                if let doc {
+                    let w = NSApp.keyWindow
+                    Task { await doc.finishPendingEdits(); Printing.printDocument(doc, window: w) }
+                }
+            }
                 .keyboardShortcut("p").disabled(doc?.state != .ready)
         }
         CommandMenu("View") {
@@ -178,8 +183,8 @@ struct AppCommands: Commands {
             Button("Previous Page") { if let d = doc { d.go(to: d.currentPage - 1) } }.keyboardShortcut(.upArrow, modifiers: [.command, .option])
         }
         CommandMenu("Tools") {
-            ForEach(Tool.allCases) { t in
-                Button(t.label) { doc?.tool = t }
+            ForEach(Tool.allCases.filter { $0 != .signature }) { t in
+                Button(t.label) { doc?.setTool(t) }
             }
             Divider()
             Button("Find Next") { if let d = doc { d.showHit((d.currentHit ?? -1) + 1) } }.keyboardShortcut("g")
