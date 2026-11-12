@@ -7,16 +7,25 @@ import Foundation
 /// use `await`.
 @PDFiumActor
 public final class PdfEngine {
-    private var doc: FPDF_DOCUMENT?
-    private var form: FPDF_FORMHANDLE?
+    var doc: FPDF_DOCUMENT?
+    var form: FPDF_FORMHANDLE?
     private var formInfo: UnsafeMutablePointer<FPDF_FORMFILLINFO>?
     private var jsPlatform: UnsafeMutablePointer<IPDF_JSPLATFORM>?
     /// Backing store for documents opened from memory; must outlive `doc`.
     private var memory: UnsafeMutableRawBufferPointer?
     /// Raw source bytes, used for securityInfo() (raw /Encrypt parse).
-    private var sourceBytes: Data?
+    var sourceBytes: Data?
+    /// Password the document was opened with (needed to re-open the
+    /// original for incremental-save pruning).
+    var openPassword: String?
     /// Pages kept loaded for form interaction (FORM_OnAfterLoadPage).
-    private var pages: [Int: FPDF_PAGE] = [:]
+    var pages: [Int: FPDF_PAGE] = [:]
+    /// Text pages for search/selection, keyed by page index.
+    var textPages: [Int: FPDF_TEXTPAGE] = [:]
+    /// Every page index PDFium has parsed since open (render, text, forms).
+    /// PDFium re-serialises parsed objects on incremental save, so the
+    /// pruner replays the same loads on a pristine copy.
+    var touchedPages = Set<Int>()
 
     /// True when the XFA build loaded the document's XFA packets
     /// (FPDF_LoadXFA succeeded). Always false with the plain build.
@@ -58,14 +67,14 @@ public final class PdfEngine {
         doc = handle
         memory = buf
         sourceBytes = data
+        openPassword = password
         setUpForms()
         return .ok
     }
 
     public func close() {
         guard let doc else { return }
-        for (_, page) in pages { closeLoadedPage(page) }
-        pages.removeAll()
+        closeAllPages()
         if let form {
             FORM_DoDocumentAAction(form, Int32(FPDFDOC_AACTION_WC))
             FPDFDOC_ExitFormFillEnvironment(form)
@@ -77,6 +86,8 @@ public final class PdfEngine {
         jsPlatform?.deallocate(); jsPlatform = nil
         memory?.deallocate(); memory = nil
         sourceBytes = nil
+        openPassword = nil
+        touchedPages.removeAll()
         xfaLoaded = false
     }
 
@@ -155,10 +166,22 @@ public final class PdfEngine {
 
     /// Renders page `index` to `widthPx*scale` x `heightPx*scale` pixels
     /// (scale 2 = Retina), BGRA on opaque white, including form widgets.
-    public func renderPage(_ index: Int, widthPx: Int, heightPx: Int, scale: Double = 1) throws -> RenderedPage {
+    public func renderPage(_ index: Int, widthPx: Int, heightPx: Int, scale: Double = 1,
+                           forPrinting: Bool = false) throws -> RenderedPage {
         let w = Int((Double(widthPx) * scale).rounded())
         let h = Int((Double(heightPx) * scale).rounded())
-        guard w > 0, h > 0 else { throw PdfEngineError.renderFailed }
+        return try renderTile(index, pageWidthPx: w, pageHeightPx: h, tile: CGRect(x: 0, y: 0, width: w, height: h),
+                              forPrinting: forPrinting)
+    }
+
+    /// Renders only `tile` (in pixels, origin top-left) of the page laid out
+    /// at `pageWidthPx` x `pageHeightPx`. Used for zoomed views so the bitmap
+    /// never exceeds what is on screen.
+    public func renderTile(_ index: Int, pageWidthPx: Int, pageHeightPx: Int, tile: CGRect,
+                           forPrinting: Bool = false) throws -> RenderedPage {
+        let t = tile.integral
+        let w = Int(t.width), h = Int(t.height)
+        guard w > 0, h > 0, pageWidthPx > 0, pageHeightPx > 0 else { throw PdfEngineError.renderFailed }
         let (page, temporary) = try page(index, keep: false)
         defer { if temporary { closeLoadedPage(page) } }
         let stride = w * 4
@@ -167,9 +190,10 @@ public final class PdfEngine {
             guard let bmp = FPDFBitmap_CreateEx(Int32(w), Int32(h), Int32(FPDFBitmap_BGRA), raw.baseAddress, Int32(stride)) else { return false }
             defer { FPDFBitmap_Destroy(bmp) }
             FPDFBitmap_FillRect(bmp, 0, 0, Int32(w), Int32(h), 0xFFFF_FFFF)
-            let flags = Int32(FPDF_ANNOT)
-            FPDF_RenderPageBitmap(bmp, page, 0, 0, Int32(w), Int32(h), 0, flags)
-            if let form { FPDF_FFLDraw(form, bmp, page, 0, 0, Int32(w), Int32(h), 0, flags) }
+            let flags = Int32(FPDF_ANNOT) | (forPrinting ? Int32(FPDF_PRINTING) : 0)
+            let x = -Int32(t.minX), y = -Int32(t.minY)
+            FPDF_RenderPageBitmap(bmp, page, x, y, Int32(pageWidthPx), Int32(pageHeightPx), 0, flags)
+            if let form { FPDF_FFLDraw(form, bmp, page, x, y, Int32(pageWidthPx), Int32(pageHeightPx), 0, flags) }
             return true
         }
         guard ok else { throw PdfEngineError.renderFailed }
@@ -280,7 +304,36 @@ public final class PdfEngine {
     /// Serialises the document. `incremental: true` appends an update
     /// section after the untouched original bytes (keeps signatures valid);
     /// false rewrites the whole file.
-    public func saveData(incremental: Bool) throws -> Data {
+    ///
+    /// With `incremental` and `pruneUnchanged` (default), objects PDFium
+    /// re-wrote without changing them are dropped from the update section,
+    /// so signature validators see only the real edits (see Phase 0 Q3).
+    public func saveData(incremental: Bool, pruneUnchanged: Bool = true) throws -> Data {
+        let raw = try rawSave(incremental: incremental)
+        guard incremental, pruneUnchanged, let original = sourceBytes else { return raw }
+        let reference: Data
+        do { reference = try referenceSave() } catch { debugTrace("referenceSave failed: \(error)"); return raw }
+        debugTrace("raw=\(raw.count) ref=\(reference.count) orig=\(original.count) out=\(IncrementalPruner.parseSection(raw, from: original.count)?.objects.keys.sorted() ?? []) ref=\(IncrementalPruner.parseSection(reference, from: original.count)?.objects.keys.sorted() ?? []) size=\(String(describing: IncrementalPruner.lastSize(in: original)))")
+        return IncrementalPruner.prune(original: original, output: raw, reference: reference) ?? raw
+    }
+
+    /// An incremental save of the *unmodified* original after parsing the
+    /// same pages this engine parsed: PDFium re-writes those objects
+    /// identically, which tells the pruner what did not really change.
+    func referenceSave() throws -> Data {
+        guard let original = sourceBytes else { throw PdfEngineError.notOpen }
+        let ref = PdfEngine()
+        guard ref.open(data: original, password: openPassword) == .ok else { throw PdfEngineError.saveFailed }
+        defer { ref.close() }
+        for i in touchedPages.sorted() where i < ref.pageCount {
+            _ = try? ref.page(i, keep: true)
+            _ = try? ref.renderPage(i, widthPx: 32, heightPx: 32)
+            if textPages[i] != nil { _ = ref.textPage(i) }
+        }
+        return try ref.rawSave(incremental: true)
+    }
+
+    func rawSave(incremental: Bool) throws -> Data {
         let doc = try requireDoc()
         if let form { FORM_ForceToKillFocus(form) }
         let sink = WriteSink()
@@ -297,18 +350,19 @@ public final class PdfEngine {
 
     // MARK: helpers
 
-    private func requireDoc() throws -> FPDF_DOCUMENT {
+    func requireDoc() throws -> FPDF_DOCUMENT {
         guard let doc else { throw PdfEngineError.notOpen }
         return doc
     }
 
     /// Returns a loaded page. `keep` caches it (needed for form interaction);
     /// otherwise an uncached page is returned with `temporary == true`.
-    private func page(_ index: Int, keep: Bool) throws -> (FPDF_PAGE, temporary: Bool) {
+    func page(_ index: Int, keep: Bool) throws -> (FPDF_PAGE, temporary: Bool) {
         let doc = try requireDoc()
         if let p = pages[index] { return (p, false) }
         guard index >= 0, index < pageCount else { throw PdfEngineError.pageOutOfRange(index) }
         guard let p = FPDF_LoadPage(doc, Int32(index)) else { throw PdfEngineError.pageLoadFailed(index) }
+        touchedPages.insert(index)
         if let form {
             FORM_OnAfterLoadPage(p, form)
             FORM_DoPageAAction(p, form, Int32(FPDFPAGE_AACTION_OPEN))
@@ -317,7 +371,16 @@ public final class PdfEngine {
         return (p, !keep)
     }
 
-    private func closeLoadedPage(_ p: FPDF_PAGE) {
+    /// Closes every cached page and text page. Required before structural
+    /// changes (delete/move/import pages) because indices shift.
+    func closeAllPages() {
+        for (_, t) in textPages { FPDFText_ClosePage(t) }
+        textPages.removeAll()
+        for (_, page) in pages { closeLoadedPage(page) }
+        pages.removeAll()
+    }
+
+    func closeLoadedPage(_ p: FPDF_PAGE) {
         if let form {
             FORM_DoPageAAction(p, form, Int32(FPDFPAGE_AACTION_CLOSE))
             FORM_OnBeforeClosePage(p, form)
@@ -326,7 +389,7 @@ public final class PdfEngine {
     }
 
     /// Calls a PDFium "fill UTF-16LE buffer, return byte length" API twice.
-    private func pdfString(_ call: (UnsafeMutablePointer<FPDF_WCHAR>?, UInt) -> UInt) -> String? {
+    func pdfString(_ call: (UnsafeMutablePointer<FPDF_WCHAR>?, UInt) -> UInt) -> String? {
         let bytes = call(nil, 0)
         guard bytes >= 2 else { return bytes == 0 ? nil : "" }
         var buf = [FPDF_WCHAR](repeating: 0, count: Int(bytes) / 2)
@@ -335,17 +398,21 @@ public final class PdfEngine {
         return String(decoding: buf, as: UTF16.self)
     }
 
-    private func withWide<R>(_ s: String, _ body: (FPDF_WIDESTRING) -> R) -> R {
+    func withWide<R>(_ s: String, _ body: (FPDF_WIDESTRING) -> R) -> R {
         var units = Array(s.utf16).map { FPDF_WCHAR($0) }
         units.append(0)
         return units.withUnsafeBufferPointer { body($0.baseAddress!) }
     }
 }
 
+func debugTrace(_ s: @autoclosure () -> String) {
+    if ProcessInfo.processInfo.environment["READERDECK_TRACE"] != nil { FileHandle.standardError.write(Data(("TRACE " + s() + "\n").utf8)) }
+}
+
 /// FPDF_FILEWRITE adapter. PDFium passes back the FPDF_FILEWRITE pointer; we
 /// allocate it at the start of a block whose tail holds an unmanaged
 /// reference to the sink, so the C callback can find it without globals.
-private final class WriteSink {
+final class WriteSink {
     var data = Data()
 
     func withFileWrite<R>(_ body: (UnsafeMutablePointer<FPDF_FILEWRITE>) -> R) -> R {
