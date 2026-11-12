@@ -186,14 +186,37 @@ public final class PdfEngine {
         defer { if temporary { closeLoadedPage(page) } }
         let stride = w * 4
         var data = Data(count: stride * h)
+        let x = -Int32(t.minX), y = -Int32(t.minY), pw = Int32(pageWidthPx), ph = Int32(pageHeightPx)
+        let base = forPrinting ? Int32(FPDF_PRINTING) : 0
+        let markup = hasMarkupAnnotations(page)
         let ok = data.withUnsafeMutableBytes { raw -> Bool in
             guard let bmp = FPDFBitmap_CreateEx(Int32(w), Int32(h), Int32(FPDFBitmap_BGRA), raw.baseAddress, Int32(stride)) else { return false }
             defer { FPDFBitmap_Destroy(bmp) }
             FPDFBitmap_FillRect(bmp, 0, 0, Int32(w), Int32(h), 0xFFFF_FFFF)
-            let flags = Int32(FPDF_ANNOT) | (forPrinting ? Int32(FPDF_PRINTING) : 0)
-            let x = -Int32(t.minX), y = -Int32(t.minY)
-            FPDF_RenderPageBitmap(bmp, page, x, y, Int32(pageWidthPx), Int32(pageHeightPx), 0, flags)
-            if let form { FPDF_FFLDraw(form, bmp, page, x, y, Int32(pageWidthPx), Int32(pageHeightPx), 0, flags) }
+            guard markup, let form else {
+                FPDF_RenderPageBitmap(bmp, page, x, y, pw, ph, 0, base | Int32(FPDF_ANNOT))
+                if let form { FPDF_FFLDraw(form, bmp, page, x, y, pw, ph, 0, base | Int32(FPDF_ANNOT)) }
+                return true
+            }
+            // PDFium paints interactive form fields (FPDF_FFLDraw) AFTER all
+            // other annotations, so a signature/markup stamp over a field would
+            // end up underneath it. Annotations must stay on top: render the
+            // page without and with annotations, then, after the fields are
+            // drawn, copy every pixel the annotations changed back on top.
+            FPDF_RenderPageBitmap(bmp, page, x, y, pw, ph, 0, base)
+            let contentOnly = Data(bytes: raw.baseAddress!, count: raw.count)
+            var withAnnots = Data(repeating: 0xFF, count: raw.count)
+            withAnnots.withUnsafeMutableBytes { a in
+                guard let b2 = FPDFBitmap_CreateEx(Int32(w), Int32(h), Int32(FPDFBitmap_BGRA), a.baseAddress, Int32(stride)) else { return }
+                FPDF_RenderPageBitmap(b2, page, x, y, pw, ph, 0, base | Int32(FPDF_ANNOT))
+                FPDFBitmap_Destroy(b2)
+            }
+            FPDF_FFLDraw(form, bmp, page, x, y, pw, ph, 0, base | Int32(FPDF_ANNOT))
+            let dst = raw.bindMemory(to: UInt32.self)
+            contentOnly.withUnsafeBytes { c in withAnnots.withUnsafeBytes { a in
+                let cp = c.bindMemory(to: UInt32.self), ap = a.bindMemory(to: UInt32.self)
+                for i in 0..<dst.count where cp[i] != ap[i] { dst[i] = ap[i] }
+            } }
             return true
         }
         guard ok else { throw PdfEngineError.renderFailed }
@@ -369,6 +392,18 @@ public final class PdfEngine {
         }
         if keep { pages[index] = p }
         return (p, !keep)
+    }
+
+    /// True when the page has annotations other than form widgets, links
+    /// and popups (markup, stamps/signatures, notes, ink).
+    func hasMarkupAnnotations(_ page: FPDF_PAGE) -> Bool {
+        for i in 0..<FPDFPage_GetAnnotCount(page) {
+            guard let a = FPDFPage_GetAnnot(page, i) else { continue }
+            let t = FPDFAnnot_GetSubtype(a)
+            FPDFPage_CloseAnnot(a)
+            if t != FPDF_ANNOT_WIDGET && t != FPDF_ANNOT_LINK && t != FPDF_ANNOT_POPUP { return true }
+        }
+        return false
     }
 
     /// Closes every cached page and text page. Required before structural

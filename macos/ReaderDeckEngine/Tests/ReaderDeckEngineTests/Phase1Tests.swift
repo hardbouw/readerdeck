@@ -142,6 +142,27 @@ struct Phase1Tests {
         await r.close()
     }
 
+    /// Signatures (image stamps) must render on top of form fields, even with
+    /// the field highlight on and a value in the field.
+    @Test func stampRendersAboveFormFields() async throws {
+        let e = try await open("form_all_types.pdf")
+        await e.setFieldHighlight(RGBA(204, 215, 255, 255))
+        try await e.setFieldValue("name", .text("Jane Doe"))
+        let field = try #require(try await e.listFormFields(page: 0).first { $0.name == "name" })
+        var px = [UInt8](repeating: 0, count: 8 * 8 * 4)
+        for i in stride(from: 0, to: px.count, by: 4) { px[i + 2] = 255; px[i + 3] = 255 }  // opaque red (BGRA)
+        try await e.addImage(page: 0, bgra: Data(px), width: 8, height: 8, in: field.bounds)
+        let size = try await e.pageSize(0)
+        let page = try await e.renderPage(0, widthPx: Int(size.width), heightPx: Int(size.height))
+        let cx = Int(field.bounds.midX), cy = Int(size.height - field.bounds.midY)
+        let i = cy * page.bytesPerRow + cx * 4
+        #expect(page.bgra[i + 2] > 200 && page.bgra[i + 1] < 40 && page.bgra[i] < 40, "stamp is under the field")
+        // pages without markup still render in one pass and keep the field visible
+        let other = try await (try await open("form_all_types.pdf")).renderPage(0, widthPx: Int(size.width), heightPx: Int(size.height))
+        #expect(other.bgra[i + 2] < 250 || other.bgra[i + 1] > 40)
+        await e.close()
+    }
+
     @Test func liveFormTypingRunsJavaScript() async throws {
         let e = try await open("form_js.pdf")
         let fields = try await e.listFormFields(page: 0)
