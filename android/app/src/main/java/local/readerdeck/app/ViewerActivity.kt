@@ -63,15 +63,41 @@ class ViewerActivity : Activity(), PdfView.Listener {
         signatures = SignatureStore(this)
         view = PdfView(this).apply { scope = this@ViewerActivity.scope; listener = this@ViewerActivity }
         status = TextView(this).apply { setPadding(24, 8, 24, 8); textSize = 13f }
+        hintBar = buildHintBar()
+        rail = ToolRail(this, object : ToolRail.Actions {
+            override fun tool(t: Tool) = setTool(t)
+            override fun signature(f: java.io.File) = arm(f)
+            override fun manageSignatures() = startActivity(Intent(this@ViewerActivity, SignatureActivity::class.java))
+            override fun rotate() = structural { engine.rotatePage(view.currentPage(), 1) }
+            override fun fitWidth() = view.setZoom(1f)
+            override fun print() = this@ViewerActivity.print()
+            override fun save() = this@ViewerActivity.save()
+        })
+        // The hint bar floats over the page so showing/hiding it never shifts
+        // the page under the user's finger.
+        val pageArea = android.widget.FrameLayout(this).apply {
+            addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
+            addView(hintBar, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.TOP))
+        }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(LinearLayout(this@ViewerActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(rail, LinearLayout.LayoutParams(-2, -1))
+                addView(pageArea, LinearLayout.LayoutParams(0, -1, 1f))
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(status, LinearLayout.LayoutParams(-1, -2))
         })
+        updateHint()
         uri = intent.data
         val u = uri ?: run { finish(); return }
         title = Recents.displayName(this, u)
         scope.launch { load(u, null) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rail.refresh(view.tool, armed, signatures)  // signatures may have changed
     }
 
     override fun onDestroy() {
@@ -189,7 +215,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
                         engine.addText(p.page, t, base, 11.0); changed(listOf(p.page))
                     }
                 }
-                Tool.SIGNATURE -> placeSignature(p)
+                Tool.SIGNATURE -> placeArmed(p)
                 else -> {}
             }
         }
@@ -211,17 +237,112 @@ class ViewerActivity : Activity(), PdfView.Listener {
         }
     }
 
-    private fun placeSignature(p: PagePoint) {
-        val file = signatures.selected ?: run { toast("Create a signature first (menu → Signatures)"); return }
-        val bmp = BitmapFactory.decodeFile(file.path) ?: return
+    // ---------------------------------------------------------------- signature placement
+    //
+    // Tapping a signature in the rail arms ONE placement. The next tap on a
+    // page drops it as a movable/resizable overlay (not yet in the PDF);
+    // further taps do not place more, only tapping the signature again does.
+    // "Place" (or a tap outside it, a tool change, save, print) writes it into
+    // the PDF; "Remove" discards it.
+
+    private lateinit var rail: ToolRail
+    private lateinit var hintBar: LinearLayout
+    private lateinit var hintText: TextView
+    private lateinit var hintPlace: android.widget.Button
+    private lateinit var hintRemove: android.widget.Button
+    private var armed: java.io.File? = null
+
+    private fun setTool(t: Tool) {
+        scope.launch { commitPending() }
+        armed = null
+        view.tool = t
+        clearSelection()
+        rail.refresh(view.tool, armed, signatures)
+        updateHint()
+        toast(when (t) {
+            Tool.SELECT -> "Tap fields to fill; drag to scroll"
+            Tool.HIGHLIGHT, Tool.UNDERLINE, Tool.STRIKE_OUT -> "Drag over text"
+            Tool.INK -> "Draw with one finger; pinch to zoom"
+            Tool.NOTE, Tool.TEXT -> "Tap where it should go"
+            Tool.SIGNATURE -> "Tap a signature in the sidebar"
+        })
+    }
+
+    private fun arm(f: java.io.File) {
         scope.launch {
-            val s = sizes[p.page]
-            val wPts = 160f
-            val hPts = wPts * bmp.height / bmp.width
-            val a = pagePoint(PagePoint(p.page, p.nx - wPts / 2 / s.x, p.ny - hPts / 2 / s.y)) ?: return@launch
-            val b = pagePoint(PagePoint(p.page, p.nx + wPts / 2 / s.x, p.ny + hPts / 2 / s.y)) ?: return@launch
-            engine.addImage(p.page, bmp, RectF(minOf(a.x, b.x), maxOf(a.y, b.y), maxOf(a.x, b.x), minOf(a.y, b.y)))
-            changed(listOf(p.page))
+            commitPending()
+            armed = f
+            signatures.selected = f
+            view.tool = Tool.SIGNATURE
+            clearSelection()
+            rail.refresh(view.tool, armed, signatures)
+            updateHint()
+        }
+    }
+
+    private fun placeArmed(p: PagePoint) {
+        val file = armed ?: run { toast("Tap a signature in the sidebar first"); return }
+        val bmp = BitmapFactory.decodeFile(file.path) ?: return
+        val s = sizes[p.page]
+        val nw = (160f / s.x).coerceAtMost(0.9f)
+        val nh = nw * bmp.height / bmp.width * s.x / s.y
+        val left = (p.nx - nw / 2).coerceIn(0f, 1f - nw)
+        val top = (p.ny - nh / 2).coerceIn(0f, (1f - nh).coerceAtLeast(0f))
+        view.pendingSignature = PdfView.PendingSignature(p.page, RectF(left, top, left + nw, top + nh), bmp)
+        armed = null
+        view.tool = Tool.SELECT  // further taps do not place another one
+        rail.refresh(view.tool, armed, signatures)
+        updateHint()
+    }
+
+    /** Writes the pending signature into the PDF (image stamp). */
+    private suspend fun commitPending() {
+        val ps = view.pendingSignature ?: return
+        view.pendingSignature = null
+        updateHint()
+        val a = pagePoint(PagePoint(ps.page, ps.rect.left, ps.rect.top)) ?: return
+        val b = pagePoint(PagePoint(ps.page, ps.rect.right, ps.rect.bottom)) ?: return
+        engine.addImage(ps.page, ps.bitmap, RectF(minOf(a.x, b.x), maxOf(a.y, b.y), maxOf(a.x, b.x), minOf(a.y, b.y)))
+        changed(listOf(ps.page))
+    }
+
+    override fun onCommitPending() { scope.launch { commitPending() } }
+
+    private fun buildHintBar(): LinearLayout {
+        hintText = TextView(this).apply { textSize = 13f }
+        hintPlace = android.widget.Button(this).apply { text = "Place"; setOnClickListener { scope.launch { commitPending() } } }
+        hintRemove = android.widget.Button(this).apply {
+            text = "Remove"
+            setOnClickListener {
+                if (view.pendingSignature != null) { view.pendingSignature = null } else { armed = null; view.tool = Tool.SELECT; rail.refresh(view.tool, armed, signatures) }
+                updateHint()
+            }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(24, 4, 8, 4)
+            setBackgroundColor(0xF0DCE6FF.toInt())
+            elevation = 6f
+            addView(hintText, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(hintPlace)
+            addView(hintRemove)
+        }
+    }
+
+    private fun updateHint() {
+        when {
+            view.pendingSignature != null -> {
+                hintBar.visibility = View.VISIBLE
+                hintText.text = "Drag to move, drag the dot to resize. Place it, or tap outside."
+                hintPlace.visibility = View.VISIBLE; hintRemove.text = "Remove"
+            }
+            armed != null -> {
+                hintBar.visibility = View.VISIBLE
+                hintText.text = "Tap on the page where the signature should go."
+                hintPlace.visibility = View.GONE; hintRemove.text = "Cancel"
+            }
+            else -> hintBar.visibility = View.GONE
         }
     }
 
@@ -378,6 +499,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
     private fun save(target: Uri? = null, then: (() -> Unit)? = null) {
         val dest = target ?: uri ?: return
         scope.launch {
+            commitPending()
             try {
                 val data = engine.saveData(incremental = signed)
                 withContext(Dispatchers.IO) {
@@ -395,6 +517,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
 
     private fun print() {
         scope.launch {
+            commitPending()
             val data = engine.saveData(false)
             val name = title.toString()
             (getSystemService(Context.PRINT_SERVICE) as PrintManager).print(name, object : PrintDocumentAdapter() {
@@ -422,8 +545,6 @@ class ViewerActivity : Activity(), PdfView.Listener {
         menu.add("Search").setActionView(sv).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW)
         menu.add(0, 1, 0, "Next result")
         menu.add(0, 2, 0, "Previous result")
-        val tools = menu.addSubMenu("Tool: ${view.tool.name.lowercase().replace('_', ' ')}")
-        Tool.entries.forEachIndexed { i, t -> tools.add(1, 100 + i, i, t.name.lowercase().replace('_', ' ')) }
         menu.add(0, 3, 0, "Pages").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
         menu.add(0, 4, 0, "Bookmarks")
         menu.add(0, 5, 0, "Signatures…")
@@ -445,19 +566,6 @@ class ViewerActivity : Activity(), PdfView.Listener {
             7 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, title.toString()).addCategory(Intent.CATEGORY_OPENABLE), REQ_SAVE_AS)
             8 -> print()
             9 -> view.setZoom(1f)
-            in 100..199 -> {
-                view.tool = Tool.entries[item.itemId - 100]
-                clearSelection()
-                invalidateOptionsMenu()
-                if (view.tool == Tool.SIGNATURE && signatures.selected == null) startActivity(Intent(this, SignatureActivity::class.java))
-                toast(when (view.tool) {
-                    Tool.SELECT -> "Tap fields to fill; drag to scroll"
-                    Tool.HIGHLIGHT, Tool.UNDERLINE, Tool.STRIKE_OUT -> "Drag over text"
-                    Tool.INK -> "Draw with one finger; pinch to zoom"
-                    Tool.NOTE, Tool.TEXT -> "Tap where it should go"
-                    Tool.SIGNATURE -> "Tap to place your signature"
-                })
-            }
             else -> return super.onOptionsItemSelected(item)
         }
         return true
@@ -483,7 +591,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
 
     @Deprecated("framework API")
     override fun onBackPressed() {
-        if (!dirty) { @Suppress("DEPRECATION") super.onBackPressed(); return }
+        if (!dirty && view.pendingSignature == null) { @Suppress("DEPRECATION") super.onBackPressed(); return }
         AlertDialog.Builder(this).setTitle("Save changes?")
             .setPositiveButton("Save") { _, _ -> save { finish() } }
             .setNegativeButton("Discard") { _, _ -> finish() }

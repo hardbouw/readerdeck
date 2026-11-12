@@ -43,7 +43,15 @@ class PdfView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         fun onInkStroke(page: Int, points: List<PointF>)
         fun onLongPress(p: PagePoint)
         fun onPageChanged(page: Int)
+        /** A tap outside the pending signature: fix it into the PDF. */
+        fun onCommitPending()
     }
+
+    /** Signature being positioned: normalized page rect (0..1, top-left origin). */
+    class PendingSignature(val page: Int, var rect: RectF, val bitmap: Bitmap)
+
+    var pendingSignature: PendingSignature? = null
+        set(v) { field = v; invalidate() }
 
     var listener: Listener? = null
     var tool = Tool.SELECT
@@ -79,6 +87,12 @@ class PdfView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private val selPaint = Paint().apply { color = 0x553A7BFF }
     private val inkPaint = Paint().apply { color = 0xFF143CC8.toInt(); style = Paint.Style.STROKE; strokeWidth = 4f; isAntiAlias = true }
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val pendingBorder = Paint().apply {
+        color = 0xFF3A7BFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(14f, 8f), 0f)
+    }
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF3A7BFF.toInt() }
+    private val handleRadius = 22f
 
     fun setDocument(e: PdfEngine, pageSizes: List<PointF>) {
         engine = e
@@ -235,6 +249,72 @@ class PdfView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         hitRects[i]?.forEach { canvas.drawRect(map(it), hitPaint) }
         currentHitRects?.takeIf { it.first == i }?.second?.forEach { canvas.drawRect(map(it), currentPaint) }
         selectionRects?.takeIf { it.first == i }?.second?.forEach { canvas.drawRect(map(it), selPaint) }
+        pendingSignature?.takeIf { it.page == i }?.let { ps ->
+            val r = map(ps.rect)
+            canvas.drawBitmap(ps.bitmap, null, r, bmpPaint)
+            canvas.drawRect(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4, pendingBorder)
+            canvas.drawCircle(r.right, r.bottom, handleRadius, handlePaint)
+        }
+    }
+
+    /** Screen rect (content coordinates) of the pending signature. */
+    private fun pendingContentRect(ps: PendingSignature): RectF {
+        val r = pageRect(ps.page)
+        return RectF(r.left + ps.rect.left * r.width(), r.top + ps.rect.top * r.height(),
+            r.left + ps.rect.right * r.width(), r.top + ps.rect.bottom * r.height())
+    }
+
+    private enum class SigDrag { MOVE, RESIZE }
+    private var sigDrag: SigDrag? = null
+    private var sigGrab = PointF()
+    private var sigDownHandled = false
+    /** The tap that committed a pending signature does nothing else. */
+    private var swallowTap = false
+
+    /** Move (drag inside), resize (drag the corner handle), or commit (tap outside). */
+    private fun handlePendingTouch(e: MotionEvent, ps: PendingSignature): Boolean {
+        val x = e.x + scrollPos.x; val y = e.y + scrollPos.y
+        val cr = pendingContentRect(ps)
+        val page = pageRect(ps.page)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                sigDownHandled = true
+                val nearHandle = Math.hypot((x - cr.right).toDouble(), (y - cr.bottom).toDouble()) < handleRadius * 2
+                sigDrag = when {
+                    nearHandle -> SigDrag.RESIZE
+                    cr.contains(x, y) -> SigDrag.MOVE
+                    else -> null
+                }
+                sigGrab.set(x - cr.left, y - cr.top)
+                if (sigDrag == null) { sigDownHandled = false; swallowTap = true; listener?.onCommitPending() }
+                return sigDownHandled
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val nw = ps.rect.width(); val nh = ps.rect.height()
+                when (sigDrag) {
+                    SigDrag.MOVE -> {
+                        val left = ((x - sigGrab.x - page.left) / page.width()).coerceIn(0f, 1f - nw)
+                        val top = ((y - sigGrab.y - page.top) / page.height()).coerceIn(0f, 1f - nh)
+                        ps.rect = RectF(left, top, left + nw, top + nh)
+                    }
+                    SigDrag.RESIZE -> {
+                        val aspect = nh / nw
+                        val w = ((x - page.left) / page.width() - ps.rect.left).coerceIn(0.05f, 1f - ps.rect.left)
+                        val h = (w * aspect).coerceAtMost(1f - ps.rect.top)
+                        ps.rect = RectF(ps.rect.left, ps.rect.top, ps.rect.left + h / aspect, ps.rect.top + h)
+                    }
+                    null -> return false
+                }
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val handled = sigDrag != null
+                sigDrag = null
+                return handled
+            }
+        }
+        return false
     }
 
     // ---------------------------------------------------------------- input
@@ -254,6 +334,7 @@ class PdfView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean { scroller.forceFinished(true); return true }
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+            swallowTap = false
             scrollPos.x += dx; scrollPos.y += dy; clampScroll(); invalidate(); return true
         }
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
@@ -261,7 +342,10 @@ class PdfView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
                 max(0f, contentWidth() - width).toInt(), 0, max(0f, contentHeight() - height).toInt())
             postInvalidateOnAnimation(); return true
         }
-        override fun onSingleTapConfirmed(e: MotionEvent): Boolean { hit(e.x, e.y)?.let { listener?.onTap(it) }; return true }
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            if (swallowTap) { swallowTap = false; return true }
+            hit(e.x, e.y)?.let { listener?.onTap(it) }; return true
+        }
         override fun onDoubleTap(e: MotionEvent): Boolean { setZoom(if (zoom < 1.5f) 2.5f else 1f, e.x, e.y); return true }
         override fun onLongPress(e: MotionEvent) { hit(e.x, e.y)?.let { listener?.onLongPress(it) } }
     })
@@ -278,6 +362,15 @@ class PdfView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        val ps = pendingSignature
+        if (ps != null && e.pointerCount == 1) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                if (handlePendingTouch(e, ps)) return true
+                // tap outside committed it; the rest of this gesture scrolls normally
+            } else if (sigDrag != null) {
+                return handlePendingTouch(e, ps)
+            }
+        }
         scaler.onTouchEvent(e)
         if (scaler.isInProgress || e.pointerCount > 1) { inkPoints.clear(); dragStart = null; return true }
         val drawing = tool == Tool.INK || tool == Tool.HIGHLIGHT || tool == Tool.UNDERLINE || tool == Tool.STRIKE_OUT
