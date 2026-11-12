@@ -1,79 +1,98 @@
 # ReaderDeck
 
-Minimal native PDF reader on PDFium. See [SPEC.md](SPEC.md) for scope.
+Minimal native PDF reader on PDFium. See [SPEC.md](SPEC.md) for scope and
+[PHASE1_REPORT.md](PHASE1_REPORT.md) for the current state.
 
 ```
-macos/      Swift package: PDFium engine (ReaderDeckEngine) + headless PoC (readerdeck-poc)
-tools/      corpus generation and signature validation scripts (Python venv, gitignored)
+macos/      Swift package: PDFium engine (ReaderDeckEngine), headless PoC (readerdeck-poc), the app (ReaderDeck)
+android/    Gradle project: :engine (Kotlin + JNI over PDFium), :app (viewer)
+tools/      corpus generation and verification scripts (Python venv, gitignored)
 testpdfs/   generated/ (recreated by script, gitignored) and manual/ (files you supply)
 ```
 
-## macOS
-
-### Requirements
-
-- Xcode (full, not only the Command Line Tools), Swift 6
-- Homebrew tools: `brew install qpdf poppler mupdf-tools openssl`
-- `python3` (for the corpus venv)
-- `gh`, authenticated, to verify the PDFium build attestations (otherwise only the SHA-256 is checked)
-
-### First time / clean checkout
+Common first step (both platforms use the generated corpus):
 
 ```sh
-macos/scripts/fetch-pdfium.sh      # downloads the pinned PDFium (plain + V8) into macos/ThirdParty/
 tools/make_corpus.sh               # creates tools/.venv and generates testpdfs/generated/
 ```
 
-### Build and test
+Host tools: `brew install qpdf poppler mupdf-tools openssl`, `python3`, and `gh`
+(authenticated) to verify the PDFium build attestations.
 
-The PDFium variant is a **build-time** choice. Each variant has its own build
-directory, so both coexist:
+## macOS
+
+Requires Xcode (full) and Swift 6. PDFium: `macos/scripts/fetch-pdfium.sh`
+(pinned in `macos/PDFIUM_VERSION`, SHA-256 in `macos/PDFIUM_SHA256`).
+
+### Build, test, PoC
+
+The PDFium variant is a **build-time** choice, one build directory each:
 
 ```sh
 cd macos
 swift build && swift test                                        # plain PDFium   -> .build/
 PDFIUM_VARIANT=v8 swift build --build-path .build-v8             # V8 + XFA PDFium -> .build-v8/
 PDFIUM_VARIANT=v8 swift test  --build-path .build-v8
+swift run readerdeck-poc all                                     # open table + Q1..Q4 + variant probe
+.build/debug/readerdeck-poc variants                             # plain vs V8 (build both first)
 ```
 
-Shortcut: `macos/scripts/build.sh both test`.
+Single questions: `swift run readerdeck-poc q1|q2|q3|q4|open`. Every line is
+tagged (`Q1`..`Q4`, `OPEN`, `VARIANT`); sections end with
+`<TAG> RESULT: PASS|FAIL|PARTIAL|SKIP`. Outputs: `macos/.poc-out/<variant>/`.
+Shortcut for both variants: `macos/scripts/build.sh both test`.
 
-No `DYLD_*` variables are needed: the dylib's install name is
-`@rpath/libpdfium.dylib` and the manifest bakes an rpath to the chosen variant.
-
-### Proof of concept
+### The app
 
 ```sh
-cd macos
-swift run readerdeck-poc q1          # render vs poppler/mupdf, time-to-first-page, Retina, memory
-swift run readerdeck-poc q2          # form round-trip
-swift run readerdeck-poc q3          # incremental save vs signature
-swift run readerdeck-poc q4          # encryption preserved
-swift run readerdeck-poc open        # open() result per corpus file
-swift run readerdeck-poc all         # everything above + variant probe
-.build/debug/readerdeck-poc variants # plain vs V8 side by side (build both first)
-
-# the same against V8:
-PDFIUM_VARIANT=v8 swift run --build-path .build-v8 readerdeck-poc all
+macos/scripts/make-app.sh          # -> macos/build/ReaderDeck.app (release, V8 PDFium, ad-hoc signed)
+macos/scripts/make-app.sh plain    # same with plain PDFium (no form JavaScript)
+open macos/build/ReaderDeck.app
 ```
 
-Every output line starts with its tag (`Q1`, `Q2`, `Q3`, `Q4`, `OPEN`,
-`VARIANT`); each section ends with `<TAG> RESULT: PASS|FAIL|PARTIAL|SKIP`.
-Renders and saved PDFs go to `macos/.poc-out/<variant>/`.
+The bundle is self-contained (`libpdfium.dylib` in `Contents/Frameworks`,
+rpath `@executable_path/../Frameworks`) and registers as an alternate PDF
+viewer. Copy it to `/Applications` if you like; no notarisation.
 
-### PDFium
+## Android
 
-- Pinned release: [`macos/PDFIUM_VERSION`](macos/PDFIUM_VERSION) (bblanchon/pdfium-binaries),
-  SHA-256 in [`macos/PDFIUM_SHA256`](macos/PDFIUM_SHA256).
-- To update: edit `PDFIUM_VERSION`, delete the two lines in `PDFIUM_SHA256`, run
-  `FORCE=1 macos/scripts/fetch-pdfium.sh` (it re-verifies the attestation and records new sums).
-- The V8 build needs no extra runtime files: the V8 snapshot is built in
-  (`v8_use_external_startup_data=false`) and ICU is disabled
-  (`v8_enable_i18n_support=false`). This release has no
-  `FPDF_InitEmbeddedLibraries()`. `FPDF_InitLibraryWithConfig` with a NULL
-  isolate/platform initialises V8 itself (verified: JS calculation scripts run).
+Requires the Android SDK with NDK 30.0.16248370 (Android Studio → SDK
+Manager), an arm64 device or emulator, and a full JDK. `android/gw` wraps
+`./gradlew` and picks Android Studio's bundled JDK (the default JDK on this
+Mac lacks `jlink`). No CMake: the JNI bridge builds with `ndk-build`.
 
-### Regenerating the corpus
+```sh
+android/scripts/fetch-pdfium.sh                 # PDFium android-arm64, plain + V8 (same tag as macOS)
+cd android
+./gw :engine:assembleDebug :app:assembleDebug   # V8 by default; -Ppdfium=plain for plain
+scripts/run-poc.sh v8                           # instrumented tests on the device + host verification
+scripts/run-poc.sh plain
+./gw :app:installDebug                          # install the viewer on the connected device
+```
+
+`run-poc.sh` installs the engine test APK (the corpus ships as test assets),
+runs it with `am instrument`, pulls `poc/` outputs to `android/.poc-out/<variant>/`
+and verifies them on the host with qpdf, poppler, mupdf and pyHanko
+(`tools/verify_android.py`).
+
+A headless emulator for the tests:
+
+```sh
+~/Library/Android/sdk/emulator/emulator -avd Pixel_9 -no-window -no-audio -no-boot-anim -no-snapshot-save
+```
+
+## Windows
+
+Not started: this Mac has no .NET SDK / Windows SDK (WinUI 3 cannot be
+built here). See PHASE1_REPORT.md for what to run on a Windows machine.
+
+## Updating PDFium
+
+Edit `macos/PDFIUM_VERSION` and `android/PDFIUM_VERSION`, delete the lines in
+the matching `PDFIUM_SHA256`, run the fetch scripts with `FORCE=1` (they
+re-verify the attestation and record new sums), then rerun both PoCs.
+
+## Regenerating the corpus
 
 ```sh
 tools/make_corpus.sh            # only missing files

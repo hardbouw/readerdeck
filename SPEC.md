@@ -48,4 +48,6 @@ signing is enough.
   headless proof of concept answering four go/no-go questions:
   Q1 render, Q2 form round-trip, Q3 incremental save vs signatures,
   Q4 encryption is preserved on save. No UI.
-- **Phase 1**: the actual apps.
+- **Phase 1**: the actual apps. macOS app and Android (engine, Phase 0
+  checks, app) are built; Windows needs a Windows machine. Status:
+  PHASE1_REPORT.md.

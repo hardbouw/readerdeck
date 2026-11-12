@@ -90,3 +90,9 @@ Other bugs fixed during development:
 - A few real forms.
 
 The synthetic APS and XFA files prove detection and reporting only.
+
+## Addendum (Phase 1, same day)
+
+- **Q3 is now PASS.** The engine prunes unchanged objects from PDFium's incremental update section (`IncrementalPruner.swift`). pyHanko now reports `FORM_FILLING`, `docmdp_ok=true` and `bottom_line=true`. Evidence and method are in `PHASE1_REPORT.md`.
+- **Adobe Acrobat DC 26.002 was installed** on this Mac later the same day (19:34), after the check above.
+- The same Phase 0 questions now also run on Android, where all four pass. Details in `PHASE1_REPORT.md`.
