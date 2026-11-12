@@ -278,6 +278,19 @@ JNIEXPORT void JNICALL JNI_FN(loadPage)(JNIEnv* env, jclass cls, jlong h, jint i
 
 // ------------------------------------------------------------------ render
 
+// True when the page has annotations other than widgets, links and popups.
+static int has_markup(FPDF_PAGE p) {
+  int n = FPDFPage_GetAnnotCount(p);
+  for (int i = 0; i < n; i++) {
+    FPDF_ANNOTATION a = FPDFPage_GetAnnot(p, i);
+    if (!a) continue;
+    int t = FPDFAnnot_GetSubtype(a);
+    FPDFPage_CloseAnnot(a);
+    if (t != FPDF_ANNOT_WIDGET && t != FPDF_ANNOT_LINK && t != FPDF_ANNOT_POPUP) return 1;
+  }
+  return 0;
+}
+
 // Renders the tile (tileX, tileY, bitmap size) of a page laid out at
 // pageW x pageH into an ARGB_8888 Android bitmap. FPDF_REVERSE_BYTE_ORDER
 // makes PDFium write RGBA, which is Android's in-memory order.
@@ -293,9 +306,32 @@ JNIEXPORT jboolean JNICALL JNI_FN(render)(JNIEnv* env, jclass cls, jlong h, jint
   if (AndroidBitmap_lockPixels(env, bitmap, &pixels) < 0) { if (tmp) close_page_handle(d, p); return JNI_FALSE; }
   FPDF_BITMAP bmp = FPDFBitmap_CreateEx(info.width, info.height, FPDFBitmap_BGRA, pixels, info.stride);
   FPDFBitmap_FillRect(bmp, 0, 0, info.width, info.height, 0xFFFFFFFF);
-  int flags = FPDF_ANNOT | FPDF_REVERSE_BYTE_ORDER | (printing ? FPDF_PRINTING : 0);
-  FPDF_RenderPageBitmap(bmp, p, -tileX, -tileY, pageW, pageH, 0, flags);
-  if (d->form) FPDF_FFLDraw(d->form, bmp, p, -tileX, -tileY, pageW, pageH, 0, flags);
+  int base = FPDF_REVERSE_BYTE_ORDER | (printing ? FPDF_PRINTING : 0);
+  if (!d->form || !has_markup(p)) {
+    FPDF_RenderPageBitmap(bmp, p, -tileX, -tileY, pageW, pageH, 0, base | FPDF_ANNOT);
+    if (d->form) FPDF_FFLDraw(d->form, bmp, p, -tileX, -tileY, pageW, pageH, 0, base | FPDF_ANNOT);
+  } else {
+    // FPDF_FFLDraw paints form fields AFTER all other annotations, which
+    // would put signatures/markup underneath fields. Render without and with
+    // annotations, draw the fields, then copy every pixel the annotations
+    // changed back on top (same as the macOS engine).
+    size_t n = (size_t)info.stride * info.height;
+    FPDF_RenderPageBitmap(bmp, p, -tileX, -tileY, pageW, pageH, 0, base);
+    uint8_t* content = malloc(n);
+    uint8_t* annots = malloc(n);
+    memcpy(content, pixels, n);
+    memset(annots, 0xFF, n);
+    FPDF_BITMAP b2 = FPDFBitmap_CreateEx(info.width, info.height, FPDFBitmap_BGRA, annots, info.stride);
+    FPDF_RenderPageBitmap(b2, p, -tileX, -tileY, pageW, pageH, 0, base | FPDF_ANNOT);
+    FPDFBitmap_Destroy(b2);
+    FPDF_FFLDraw(d->form, bmp, p, -tileX, -tileY, pageW, pageH, 0, base | FPDF_ANNOT);
+    uint32_t* dst = (uint32_t*)pixels;
+    const uint32_t* c = (const uint32_t*)content;
+    const uint32_t* a = (const uint32_t*)annots;
+    for (size_t i = 0; i < n / 4; i++) if (c[i] != a[i]) dst[i] = a[i];
+    free(content);
+    free(annots);
+  }
   FPDFBitmap_Destroy(bmp);
   AndroidBitmap_unlockPixels(env, bitmap);
   if (tmp) close_page_handle(d, p);

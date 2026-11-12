@@ -310,6 +310,22 @@ class PocTests {
         log("P1 page tools/markup/stamps OK")
     }
 
+    /** Signatures (image stamps) must render on top of form fields. */
+    @Test fun stampAboveFormFields() = runBlocking {
+        val e = open("form_all_types.pdf")
+        e.setFieldHighlight(0xCCD7FF, 255)
+        e.setFieldValue("name", FieldValue.Text("Jane Doe"))
+        val f = e.listFormFields(0).first { it.name == "name" }.bounds  // l, b, r, t in left/top/right/bottom
+        val red = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFFF0000.toInt()) }
+        e.addImage(0, red, RectF(f.left, f.bottom, f.right, f.top))
+        val s = e.pageSize(0)
+        val bmp = e.renderPage(0, s.x.toInt(), s.y.toInt())
+        val px = bmp.getPixel(((f.left + f.right) / 2).toInt(), (s.y - (f.top + f.bottom) / 2).toInt())
+        assertTrue("stamp under field: ${Integer.toHexString(px)}", (px shr 16 and 0xFF) > 200 && (px shr 8 and 0xFF) < 40)
+        e.close()
+        log("P1 stamp renders above form fields OK")
+    }
+
     @Test fun liveFormTyping() = runBlocking {
         val e = open("form_js.pdf")
         val fields = e.listFormFields(0)
