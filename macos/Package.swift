@@ -23,10 +23,11 @@ let strict: [SwiftSetting] = [.swiftLanguageMode(.v6)]
 
 let package = Package(
     name: "ReaderDeck",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "ReaderDeckEngine", targets: ["ReaderDeckEngine"]),
         .executable(name: "readerdeck-poc", targets: ["readerdeck-poc"]),
+        .executable(name: "ReaderDeck", targets: ["ReaderDeck"]),
     ],
     targets: [
         .systemLibrary(name: "CPDFium", path: "ReaderDeckEngine/CPDFium"),
@@ -51,6 +52,11 @@ let package = Package(
             name: "readerdeck-poc",
             dependencies: ["PocKit"],
             path: "ReaderDeckPoc/Sources/readerdeck-poc",
+            swiftSettings: strict),
+        .executableTarget(
+            name: "ReaderDeck",
+            dependencies: ["ReaderDeckEngine"],
+            path: "ReaderDeckApp/Sources/ReaderDeckApp",
             swiftSettings: strict),
         .testTarget(
             name: "PocTests",
