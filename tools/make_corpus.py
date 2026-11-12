@@ -107,6 +107,28 @@ def make_versions() -> None:
         made.append(p.name)
 
 
+def make_outline() -> None:
+    p = target("outline.pdf")
+    if not p:
+        return
+    c = canvas.Canvas(str(p), pagesize=A4)
+    chapters = ["Introduction", "Methods", "Results", "Discussion"]
+    for n, title in enumerate(chapters):
+        for k in range(2):
+            page_no = n * 2 + k + 1
+            draw_content_page(c, page_no, 8, f"{title} ({k + 1})")
+            if k == 0:
+                c.bookmarkPage(f"ch{n}")
+                c.addOutlineEntry(title, f"ch{n}", level=0)
+            else:
+                c.bookmarkPage(f"ch{n}s")
+                c.addOutlineEntry(f"{title} detail", f"ch{n}s", level=1)
+            c.showPage()
+    c.showOutline()
+    c.save()
+    made.append(p.name)
+
+
 def make_large() -> None:
     p = target("large_500p.pdf")
     if p:
@@ -389,7 +411,7 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
     passwords: dict = {}
-    steps = [make_versions, make_large, make_corrupt, make_cjk, make_forms, make_xfa_files,
+    steps = [make_versions, make_outline, make_large, make_corrupt, make_cjk, make_forms, make_xfa_files,
              lambda: make_encrypted(passwords), lambda: make_other_security(passwords), make_signed]
     for step in steps:
         try:
