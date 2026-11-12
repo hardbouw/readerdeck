@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# SwiftPM build output (one build dir per PDFium variant)
+macos/.build/
+macos/.build-v8/
+macos/.swiftpm/
+macos/Package.resolved
+# PoC output (renders, saved PDFs, logs)
+macos/.poc-out/
+
+# PDFium binaries: recreated by macos/scripts/fetch-pdfium.sh
+macos/ThirdParty/
+
+# Python venv for corpus tools
+tools/.venv/
+__pycache__/
+
+# Generated corpus: recreated by tools/make_corpus.sh. Not committed because
+# cjk_embedded.pdf embeds a subset of a macOS system font and _work/ holds
+# test private keys.
+testpdfs/generated/
+
+# Hand-supplied files: third-party PDFs of unknown licence never go in git
+testpdfs/manual/*
+!testpdfs/manual/README.md
