@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Framework Material theme with the classic action bar. targetSdk 35
+         enforces edge-to-edge, which would draw content under the action
+         bar; opt out (supported for targetSdk 35). -->
+    <style name="ReaderDeck" parent="@android:style/Theme.Material.Light.DarkActionBar">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
