@@ -46,3 +46,12 @@ linux/target-install-*/
 linux/.flatpak-build/
 .flatpak-builder/
 *.flatpak
+
+# Windows
+# PDFium binaries: recreated by windows/scripts/fetch-pdfium.ps1
+windows/ThirdParty/
+windows/**/bin/
+windows/**/obj/
+# PoC output and deliverables (windows/scripts/run-poc.ps1, build-installer.ps1)
+windows/.poc-out/
+windows/dist/

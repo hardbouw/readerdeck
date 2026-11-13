@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ReaderDeck.Engine</RootNamespace>
+  </PropertyGroup>
+
+  <!-- pdfium.dll (chosen variant) travels with every app that references the engine -->
+  <ItemGroup>
+    <None Include="$(PdfiumRoot)pdfium-$(PdfiumVariant)\bin\pdfium.dll" Link="pdfium.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="CheckPdfium" BeforeTargets="BeforeBuild"
+          Condition="!Exists('$(PdfiumRoot)pdfium-$(PdfiumVariant)\bin\pdfium.dll')">
+    <Error Text="PDFium ($(PdfiumVariant)) is missing. Run: powershell -ExecutionPolicy Bypass -File windows\scripts\fetch-pdfium.ps1" />
+  </Target>
+</Project>

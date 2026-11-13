@@ -7,7 +7,7 @@ It is a set of native apps per platform that share **one engine, PDFium**:
 
 | Platform | UI stack |
 |---|---|
-| Windows | WinUI 3 / C# |
+| Windows | WPF / C# (.NET 10, self-contained) |
 | macOS | Swift, SwiftUI + AppKit |
 | Android | Kotlin |
 | Linux (Fedora) | Rust, GTK 4 + libadwaita (Flatpak for other distros) |
@@ -17,6 +17,12 @@ encryption and saving behave identically on all platforms.
 
 Personal use only: no distribution, notarisation or App Store. Ad-hoc code
 signing is enough.
+
+Windows was planned as WinUI 3 and built with WPF instead: the Windows app
+must copy to another PC and run with nothing installed. WPF publishes
+self-contained with no extra runtime, while WinUI 3 also needs the Windows App
+SDK runtime (bundling it is possible but more fragile). Deliverables: an MSI
+installer and a portable zip.
 
 ## Features (basics only)
 
@@ -50,6 +56,6 @@ signing is enough.
   Q1 render, Q2 form round-trip, Q3 incremental save vs signatures,
   Q4 encryption is preserved on save. No UI.
 - **Phase 1**: the actual apps. macOS app, Android (engine, Phase 0
-  checks, app) and Linux (engine, Phase 0 checks, app, Flatpak) are built;
-  Windows needs a Windows machine. Status:
+  checks, app), Linux (engine, Phase 0 checks, app, Flatpak) and Windows
+  (engine, Phase 0 checks, app, installer) are built. Status:
   PHASE1_REPORT.md.

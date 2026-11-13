@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ReaderDeck for Windows: per-machine MSI.
+  - Installs the self-contained app (no .NET runtime or VC++ redistributable needed)
+    to Program Files\ReaderDeck.
+  - Start menu + desktop shortcuts.
+  - Registers as an available PDF app ("Open with" and Settings > Default apps)
+    without taking over the current default PDF viewer.
+  - Major upgrades replace older versions; uninstall from Settings > Apps.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="ReaderDeck"
+           Manufacturer="ReaderDeck"
+           Version="$(ProductVersion)"
+           UpgradeCode="{7A3E5C2B-4F1D-4C8E-9B6A-2D5F8E1C3A90}"
+           Scope="perMachine"
+           Language="1033">
+    <SummaryInformation Description="ReaderDeck PDF reader" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of ReaderDeck is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="ReaderDeckIcon" SourceFile="..\src\ReaderDeck.App\Assets\ReaderDeck.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ReaderDeckIcon" />
+    <Property Id="ARPCOMMENTS" Value="Minimal, fast PDF reader on PDFium" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="ReaderDeck" />
+    </StandardDirectory>
+
+    <!-- every file of the self-contained publish output -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.AppDir)**" />
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="StartMenuShortcut" Name="ReaderDeck" Description="Read, fill and sign PDF files"
+                  Target="[INSTALLFOLDER]ReaderDeck.exe" WorkingDirectory="INSTALLFOLDER" Icon="ReaderDeckIcon" />
+        <!-- ICE38/43: shortcut components need an HKCU key path (standard WiX pattern) -->
+        <RegistryValue Root="HKCU" Key="Software\ReaderDeck" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut">
+        <Shortcut Id="DesktopShortcut" Name="ReaderDeck" Description="Read, fill and sign PDF files"
+                  Target="[INSTALLFOLDER]ReaderDeck.exe" WorkingDirectory="INSTALLFOLDER" Icon="ReaderDeckIcon" />
+        <RegistryValue Root="HKCU" Key="Software\ReaderDeck" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <!-- "Open with" + Default apps registration (does not change the current default) -->
+    <Component Id="PdfRegistration" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM" Key="Software\ReaderDeck" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+
+      <RegistryValue Root="HKLM" Key="Software\Classes\ReaderDeck.pdf" Type="string" Value="PDF document" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\ReaderDeck.pdf" Name="FriendlyTypeName" Type="string" Value="PDF document" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\ReaderDeck.pdf\DefaultIcon" Type="string" Value="&quot;[INSTALLFOLDER]ReaderDeck.exe&quot;,0" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\ReaderDeck.pdf\shell\open\command" Type="string"
+                     Value="&quot;[INSTALLFOLDER]ReaderDeck.exe&quot; &quot;%1&quot;" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\.pdf\OpenWithProgids" Name="ReaderDeck.pdf" Type="string" Value="" />
+
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\ReaderDeck.exe" Name="FriendlyAppName" Type="string" Value="ReaderDeck" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\ReaderDeck.exe\SupportedTypes" Name=".pdf" Type="string" Value="" />
+      <RegistryValue Root="HKLM" Key="Software\Classes\Applications\ReaderDeck.exe\shell\open\command" Type="string"
+                     Value="&quot;[INSTALLFOLDER]ReaderDeck.exe&quot; &quot;%1&quot;" />
+
+      <RegistryValue Root="HKLM" Key="Software\ReaderDeck\Capabilities" Name="ApplicationName" Type="string" Value="ReaderDeck" />
+      <RegistryValue Root="HKLM" Key="Software\ReaderDeck\Capabilities" Name="ApplicationDescription" Type="string"
+                     Value="Minimal, fast PDF reader: view, fill forms, sign, annotate, print." />
+      <RegistryValue Root="HKLM" Key="Software\ReaderDeck\Capabilities" Name="ApplicationIcon" Type="string" Value="&quot;[INSTALLFOLDER]ReaderDeck.exe&quot;,0" />
+      <RegistryValue Root="HKLM" Key="Software\ReaderDeck\Capabilities\FileAssociations" Name=".pdf" Type="string" Value="ReaderDeck.pdf" />
+      <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="ReaderDeck" Type="string" Value="Software\ReaderDeck\Capabilities" />
+    </Component>
+
+    <Feature Id="Main" Title="ReaderDeck" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="PdfRegistration" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+  </Package>
+</Wix>
