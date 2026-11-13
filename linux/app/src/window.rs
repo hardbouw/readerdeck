@@ -63,7 +63,7 @@ impl DocWindow {
         let doc = Rc::new(Document::new());
         let view = PageView::new(doc.clone());
         let sidebar = Sidebar::new(doc.clone());
-        let window = adw::ApplicationWindow::builder().application(app).default_width(1100).default_height(860).title("ReaderDeck").build();
+        let window = adw::ApplicationWindow::builder().application(app).default_width(1100).default_height(860).width_request(640).height_request(480).title("ReaderDeck").build();
         let search_entry = gtk::SearchEntry::builder().placeholder_text("Search document").hexpand(true).build();
         let w = Rc::new(DocWindow {
             window,

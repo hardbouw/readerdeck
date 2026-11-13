@@ -140,6 +140,18 @@ Steps: `zoom=`, `page=`, `search=`, `tool=`, `action=win.<name>`, `sidebar=`,
 `READERDECK_SNAPSHOT_EARLY=1` snapshots 2.5 s after start (dialogs while opening)
 and prints the open dialog's text.
 
+### Ubuntu .deb (amd64)
+
+```sh
+linux/scripts/build-deb.sh          # V8 PDFium -> linux/dist/readerdeck_<version>_amd64.deb
+sudo apt install ./readerdeck_0.1.0_amd64.deb
+```
+
+Builds in an Ubuntu 24.04 container (podman), so it links against Ubuntu's
+glibc, GTK 4.14 and libadwaita 1.5. Runs on Ubuntu 24.04 and newer (and
+derivatives such as Mint 22 and Pop!_OS 24.04); not on 22.04, which has no
+GTK 4.14 / libadwaita 1.5. Installs to `/usr/bin` and `/usr/lib/readerdeck`.
+
 ### Flatpak (other distros)
 
 ```sh

@@ -46,3 +46,5 @@ linux/target-install-*/
 linux/.flatpak-build/
 .flatpak-builder/
 *.flatpak
+linux/target-deb/
+linux/dist/
