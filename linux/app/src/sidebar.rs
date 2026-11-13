@@ -21,6 +21,7 @@ pub struct Sidebar {
     doc: Rc<Document>,
     pages: gtk::StringList,
     selection: gtk::SingleSelection,
+    thumb_view: gtk::ListView,
     outline: gio::ListStore,
     results: gio::ListStore,
     thumbs: RefCell<HashMap<usize, (u64, gdk::Texture)>>,
@@ -52,6 +53,7 @@ impl Sidebar {
     pub fn new(doc: Rc<Document>) -> Rc<Self> {
         let pages = gtk::StringList::new(&[]);
         let selection = gtk::SingleSelection::builder().model(&pages).autoselect(false).build();
+        let thumb_view = gtk::ListView::builder().model(&selection).css_classes(["navigation-sidebar"]).build();
         let stack = adw::ViewStack::new();
         let outline = gio::ListStore::new::<glib::BoxedAnyObject>();
         let results = gio::ListStore::new::<glib::BoxedAnyObject>();
@@ -63,6 +65,7 @@ impl Sidebar {
             doc,
             pages,
             selection,
+            thumb_view,
             outline,
             results,
             thumbs: RefCell::default(),
@@ -122,7 +125,7 @@ impl Sidebar {
             label.set_label(&(page + 1).to_string());
             sb.load_thumb(page, &picture);
         });
-        let view = gtk::ListView::builder().model(&self.selection).factory(&factory).css_classes(["navigation-sidebar"]).build();
+        self.thumb_view.set_factory(Some(&factory));
         let weak = Rc::downgrade(self);
         self.selection.connect_selected_notify(move |s| {
             let Some(sb) = weak.upgrade() else { return };
@@ -133,7 +136,7 @@ impl Sidebar {
                 f(s.selected() as usize);
             }
         });
-        gtk::ScrolledWindow::builder().child(&view).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build()
+        gtk::ScrolledWindow::builder().child(&self.thumb_view).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build()
     }
 
     fn load_thumb(self: &Rc<Self>, page: usize, picture: &gtk::Picture) {
@@ -283,6 +286,10 @@ impl Sidebar {
         self.syncing.set(true);
         self.selection.set_selected(page as u32);
         self.syncing.set(false);
+        // keep the highlighted thumbnail in view (minimal scroll, no selection change)
+        if (page as u32) < self.pages.n_items() {
+            self.thumb_view.scroll_to(page as u32, gtk::ListScrollFlags::NONE, None);
+        }
     }
 
     /// Shows a sidebar page: "pages", "outline" or "search".

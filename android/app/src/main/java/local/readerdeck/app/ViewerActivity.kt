@@ -448,6 +448,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
         }
         grid.setOnItemClickListener { _, _, i, _ -> dialog.dismiss(); view.scrollToPage(i) }
         grid.setOnItemLongClickListener { _, _, i, _ -> dialog.dismiss(); pageTools(i); true }
+        grid.setSelection(view.currentPage())  // open scrolled to the page being read
         dialog.show()
     }
 
