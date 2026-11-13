@@ -212,6 +212,26 @@ run the fetch scripts with `FORCE=1` (they re-verify the attestation and record
 new sums; on Windows `$env:FORCE='1'`), update the URL and sha256 in
 `linux/flatpak/local.readerdeck.ReaderDeck.yml`, then rerun all PoCs.
 
+## App icon
+
+One design for every platform: a deck of pages with a red bookmark ribbon.
+`tools/make_icons.py` draws it from a single set of shapes and writes every
+format. Rerun it after changing the design and commit the outputs:
+
+```sh
+tools/.venv/bin/python -I tools/make_icons.py          # Windows: tools\.venv\Scripts\python.exe
+```
+
+| Output | Used by |
+|---|---|
+| `assets/icon/readerdeck.svg`, `readerdeck-plate.svg`, `*-1024.png` | masters (shape only / on a rounded plate) |
+| `windows/src/ReaderDeck.App/Assets/ReaderDeck.ico` / `.png` | exe, taskbar, window, installer, "Open with" |
+| `macos/Resources/ReaderDeck.icns` | `ReaderDeck.app` (`make-app.sh`, `CFBundleIconFile`) |
+| `android/app/src/main/res/mipmap-*` + `drawable/ic_launcher_background.xml` | adaptive launcher icon (incl. themed monochrome) |
+| `linux/app/data/icons/local.readerdeck.ReaderDeck.svg` | GTK app, `.desktop`, Flatpak |
+
+Sizes of 32 px and below use a simplified drawing so the taskbar icon stays readable.
+
 ## Regenerating the corpus
 
 ```sh

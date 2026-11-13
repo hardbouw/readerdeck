@@ -5,3 +5,4 @@
 *.bat text eol=crlf
 *.ico binary
 *.msi binary
+*.icns binary

@@ -5,7 +5,8 @@
     </queries>
     <application
         android:label="ReaderDeck"
-        android:icon="@android:drawable/ic_menu_agenda"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/ReaderDeck">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
