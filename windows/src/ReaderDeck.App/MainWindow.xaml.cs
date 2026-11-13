@@ -656,14 +656,7 @@ public partial class MainWindow : Window
         MessageBox.Show(this, text, "Document properties", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void About_Click(object sender, RoutedEventArgs e)
-    {
-        var v = typeof(MainWindow).Assembly.GetName().Version;
-        MessageBox.Show(this,
-            $"ReaderDeck {v?.ToString(3)} for Windows\n\nA minimal, fast PDF reader on PDFium ({(PdfiumThread.IsV8 ? "with form JavaScript and XFA" : "plain")}).\n" +
-            "Self-contained: no runtime to install.\n\nPersonal use.",
-            "About ReaderDeck", MessageBoxButton.OK, MessageBoxImage.Information);
-    }
+    private void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 
     private void Shortcuts_Click(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this,

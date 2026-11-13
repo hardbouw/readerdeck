@@ -126,6 +126,16 @@ internal static class Snapshot
                 case "page": m.GoTo(int.Parse(arg) - 1); break;
                 case "rotate": m.Rotate(int.Parse(arg) - 1, 1); break;
                 case "delpage": m.DeletePage(int.Parse(arg) - 1); break;
+                case "insert": m.InsertBlankPage(int.Parse(arg) - 1); break;  // blank page after page P
+                case "about":
+                {
+                    var about = new AboutWindow { Owner = w, Topmost = true };
+                    about.Show();
+                    await Task.Delay(900);
+                    CaptureScreen(new WindowInteropHelper(about).Handle, arg);
+                    about.Close();
+                    break;
+                }
                 case "printxps":
                 {
                     // A4 paper at 96 DIP/inch, through the real print paginator
