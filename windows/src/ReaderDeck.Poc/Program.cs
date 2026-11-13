@@ -352,6 +352,7 @@ namespace ReaderDeck.Poc
             await Section("P1-STAMP", StampAboveFormFields);
             await Section("P1-TYPING", LiveFormTyping);
             await Section("P1-UNIT", () => { PrunerAndParserUnit(); return Task.CompletedTask; });
+            await Section("P1-INSERT", PagesInsertedInTheMiddle);
             foreach (var f in new[] { "adobe_aps.pdf", "xfa_dynamic.pdf", "pubsec_real.pdf", "scanned.pdf" })
                 if (!File.Exists(Path.Combine(Path.GetDirectoryName(Corpus)!, "manual", f)))
                     Log($"SKIP manual file {f} not supplied (testpdfs/manual)");
@@ -468,6 +469,58 @@ namespace ReaderDeck.Poc
             Equal("Adobe.APS", info?.FilterName, "parser filter");
             Check(EncryptDictionary.Parse("%PDF /EncryptMetadata false"u8.ToArray()) is null, "parser ignores /EncryptMetadata");
             Log("P1 pruner/parser unit OK");
+        }
+
+        private static string Head(string s) => s.Length <= 30 ? s : s[..30];
+
+        /// <summary>
+        /// Linux finding 6 (same test as linux pages_inserted_in_the_middle_load_correctly):
+        /// V8/XFA builds keep a per-index page cache that FPDFPage_New and
+        /// FPDF_ImportPagesByIndex do not update, so the page at an inserted index loaded stale.
+        /// Plus: after an insert, an incremental save of a signed file keeps the original
+        /// bytes as a prefix and still contains the inserted page and the later edit.
+        /// </summary>
+        private async Task PagesInsertedInTheMiddle()
+        {
+            var e = await Open("outline.pdf");
+            for (int i = 0; i < 3; i++) await e.RenderPageAsync(i, 60, 80);  // populate PDFium's caches
+            await e.InsertBlankPageAsync(1);
+            Equal("", await e.TextAsync(1), "page 2 must be the new blank page");
+            await e.RotatePageAsync(1, 1);
+            var t2 = await e.TextAsync(2);
+            Check(t2.StartsWith("Introduction (2)"), $"page 3 must be the old page 2, got \"{Head(t2)}\"");
+            Equal(1, await e.ImportPagesAsync(Asset("plain_v1.4.pdf"), pages: [0], at: 2), "imported");
+            var t2b = await e.TextAsync(2);
+            Check(t2b.StartsWith("Plain multi-page"), $"page 3 must be the imported page, got \"{Head(t2b)}\"");
+            var full = await e.SaveDataAsync(incremental: false);
+            var inc = await e.SaveDataAsync(incremental: true);
+            await e.CloseAsync();
+            foreach (var (label, data) in new[] { ("full", full), ("incremental", inc) })
+            {
+                var r = await OpenData(data);
+                var rot = new List<int>();
+                for (int i = 0; i < 4; i++) rot.Add(await r.RotationAsync(i));
+                Equal("0,90,0,0", string.Join(",", rot), $"{label}: rotations of pages 1-4");
+                Equal(10, await r.PageCountAsync(), $"{label}: page count");
+                Check((await r.TextAsync(2)).StartsWith("Plain multi-page"), $"{label}: page 3 is the imported page");
+                Check((await r.TextAsync(3)).StartsWith("Introduction (2)"), $"{label}: page 4 is the old page 2");
+                await r.CloseAsync();
+            }
+
+            var original = Asset("signed.pdf");
+            var s = await Open("signed.pdf");
+            await s.InsertBlankPageAsync(0);
+            await s.SetFieldValueAsync("note", new FieldValue.Text("After insert"));
+            var signedInc = await s.SaveDataAsync(incremental: true);
+            await s.CloseAsync();
+            Write("p1_signed_insert_incremental.pdf", signedInc);
+            Check(signedInc.AsSpan(0, original.Length).SequenceEqual(original), "signed: original bytes are a prefix");
+            var sr = await OpenData(signedInc);
+            Equal(2, await sr.PageCountAsync(), "signed: page count after insert");
+            Equal("", await sr.TextAsync(0), "signed: page 1 is the inserted blank page");
+            Equal("After insert", (await sr.ListAllFormFieldsAsync()).First(x => x.Name == "note").Value, "signed: note after insert");
+            await sr.CloseAsync();
+            Log("P1 pages inserted in the middle load correctly; signed insert keeps the original as prefix");
         }
     }
 }

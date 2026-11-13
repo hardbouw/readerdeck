@@ -56,7 +56,7 @@ Windows numbers (Windows 11, Intel Core i5-1335U, 8 GB; `windows/scripts/run-poc
 - **Q2:** 7/7 values read back by PDFium, and each is present in the field's `/V` and drawn in its widget appearance stream (libqpdf). Syntax check is clean for full and incremental saves.
 - **Q3 (signed.pdf, note edited):** 12,043 → 14,161 bytes, 4 objects re-written (unpruned: 16,706 bytes, 15 objects). pyHanko: `FORM_FILLING`, `docmdp_ok=true`, `bottom_line=true`. With no edit, the saved bytes are identical to the original.
 - **Q4:** all 6 schemes (RC4-40, RC4-128, AES-128, AES-256 R5 and R6, owner-only) keep the same R, P, stream/string methods and key length, and the same "requires password" result, for full and incremental saves.
-- **Phase 1 engine checks** (text, search incl. CJK, outline, page tools, markup, stamps above fields, live typing with JS, pruner/parser units): all pass on both variants.
+- **Phase 1 engine checks** (text, search incl. CJK, outline, page tools, markup, stamps above fields, live typing with JS, pruner/parser units, pages inserted in the middle): all pass on both variants.
 
 ## Findings that matter for later phases
 
@@ -74,6 +74,11 @@ Windows numbers (Windows 11, Intel Core i5-1335U, 8 GB; `windows/scripts/run-poc
 8. **pdfium.dll needs nothing but Windows.** Both builds import only KERNEL32, USER32, GDI32 and ADVAPI32 (V8 also dbghelp and WINMM), with no Visual C++ runtime. A scan of all 243 PE files in the published app found no import outside the app folder and System32. The MSI payload, run with no .NET on PATH, loads hostfxr, coreclr, wpfgfx and pdfium from its own folder.
 9. **Corpus on Windows:** no qpdf CLI and no Arial Unicode. `make_corpus.py` now falls back to pikepdf (the same libqpdf) for encryption, and draws CJK with per-character font fallback (YaHei + Malgun Gothic). On macOS the output is unchanged.
 10. **WPF dispatcher priorities:** Normal-priority work outranks rendering. A feedback loop of queued work (an editable zoom ComboBox re-selecting its own text) therefore froze the window on its first frame while the app logic kept running. This has been fixed and is worth remembering when queuing UI work.
+11. **Linux finding 6 (stale page index after inserting pages) reproduced on Windows V8 and fixed.**
+    - **Before the fix:** after inserting a blank page as page 2 of `outline.pdf`, page 2 still loaded "Introduction (2)", so in the app "insert, then rotate" rotated the wrong page. The plain build was not affected.
+    - **The fix:** the Linux one. `PdfEngine.RefreshXfaPageCache` reopens from an incremental save after an insert or import. That save is pruned like a normal one and becomes the engine's new source. Without that last step, a later incremental save would prune against the original file and could drop the inserted page.
+    - **Test:** P1-INSERT is the Linux test plus a signed-file case. A page inserted into `signed.pdf`, then a field edit, saved incrementally: the original stays a byte-exact prefix and pyHanko reports the signature intact and valid. The level is `OTHER`, as expected for an added page.
+    - **App check:** a scripted run of insert → rotate → save rotated the new page (rotations 0, 90, 0, 0).
 
 ## Features (Phase 1 list) and how each was checked
 
@@ -194,7 +199,8 @@ therefore specific to the Android build, not to non-Apple PDFium in general.
    signatures stay valid). Test: `pages_inserted_in_the_middle_load_correctly`.
    **The macOS and Android engines make the same calls without a refresh, so
    their V8 builds very likely have the same bug** (not run here: no Mac or
-   Android device). Port the fix and the test there.
+   Android device). Port the fix and the test there. (Windows: reproduced on
+   V8 and fixed, see the Windows findings above.)
 
 **App** (`linux/scripts/install.sh` → `~/.local`; the Flatpak manifest is written but not built yet): checked headless
 with GTK's Broadway backend and the app's `READERDECK_SNAPSHOT` /

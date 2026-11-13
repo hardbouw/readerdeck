@@ -332,11 +332,19 @@ public sealed class PdfEngine : IAsyncDisposable
     /// <summary>Acrobat-style tint on fillable fields; null = off (default).</summary>
     public Task SetFieldHighlightAsync(int? rgb, int alpha = 90) => Pdfium(() =>
     {
-        var d = D;
-        if (d.Form == IntPtr.Zero) return;
-        FPDF_SetFormFieldHighlightColor(d.Form, 0, (uint)((rgb ?? 0) & 0xFFFFFF));
-        FPDF_SetFormFieldHighlightAlpha(d.Form, (byte)(rgb is null ? 0 : alpha));
+        _highlight = (rgb, alpha);
+        ApplyHighlight(D);
     });
+
+    /// <summary>Field highlight as last set (reapplied when the document is reopened).</summary>
+    private (int? Rgb, int Alpha) _highlight = (null, 90);
+
+    private void ApplyHighlight(DocState d)
+    {
+        if (d.Form == IntPtr.Zero) return;
+        FPDF_SetFormFieldHighlightColor(d.Form, 0, (uint)((_highlight.Rgb ?? 0) & 0xFFFFFF));
+        FPDF_SetFormFieldHighlightAlpha(d.Form, (byte)(_highlight.Rgb is null ? 0 : _highlight.Alpha));
+    }
 
     // ---------------------------------------------------------------- save
 
@@ -530,7 +538,31 @@ public sealed class PdfEngine : IAsyncDisposable
         var p = FPDFPage_New(d.Doc, at, width, height);
         if (p != IntPtr.Zero) FPDF_ClosePage(p);
         d.EnsureCapacity();
+        RefreshXfaPageCache();
     });
+
+    /// <summary>
+    /// V8/XFA builds keep a per-index page cache in the XFA context that
+    /// FPDFPage_New and FPDF_ImportPagesByIndex do not update, so FPDF_LoadPage
+    /// returned the page that used to be at an inserted index (the saved page
+    /// tree is right). Same fix as the Linux engine (PHASE1_REPORT, Linux
+    /// finding 6): reopen from an incremental save of the current state, which
+    /// rebuilds every cache. That save is pruned like a normal one, and it
+    /// becomes the new source, so the original file stays a byte-exact prefix
+    /// and later incremental saves keep existing signatures valid.
+    /// </summary>
+    private void RefreshXfaPageCache()
+    {
+        if (!PdfiumLibrary.HasXfa || _doc is null || _source is null) return;
+        var raw = _doc.SaveRaw(incremental: true) ?? throw new PdfEngineException("save failed after page insert");
+        var reference = ReferenceSave(_doc, _source, _password);
+        var data = (reference is null ? null : IncrementalPruner.Prune(_source, raw, reference)) ?? raw;
+        var reopened = DocState.Open(data, _password) ?? throw new PdfEngineException("reopen after page insert failed");
+        _doc.Dispose();
+        _doc = reopened;
+        _source = data;
+        ApplyHighlight(reopened);
+    }
 
     /// <summary>Imports pages (all when <paramref name="pages"/> is null); returns the number imported.</summary>
     public unsafe Task<int> ImportPagesAsync(byte[] data, string? password = null, int[]? pages = null, int at = 0) => Pdfium(() =>
@@ -543,6 +575,7 @@ public sealed class PdfEngine : IAsyncDisposable
         fixed (int* idx = list) ok = FPDF_ImportPagesByIndex(d.Doc, src.Doc, idx, (uint)list.Length, at) != 0;
         d.EnsureCapacity();
         if (!ok) throw new PdfEngineException("import failed");
+        RefreshXfaPageCache();
         return list.Length;
     });
 
