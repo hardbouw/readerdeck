@@ -57,7 +57,7 @@ cat > "$PKG/DEBIAN/control" <<EOF
 Package: readerdeck
 Version: $VERSION
 Architecture: amd64
-Maintainer: ReaderDeck <noreply@localhost>
+Maintainer: Hardus Bouwer <github@hbit.co.za>
 Depends: $DEPS
 Section: graphics
 Priority: optional

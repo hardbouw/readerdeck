@@ -717,7 +717,7 @@ dependencies = [
 
 [[package]]
 name = "readerdeck"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "glib-build-tools",
  "gtk4",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "readerdeck-engine"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "bindgen",
  "pollster",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "readerdeck-poc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "png",
  "readerdeck-engine",

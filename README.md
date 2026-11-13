@@ -149,7 +149,7 @@ and prints the open dialog's text.
 
 ```sh
 linux/scripts/build-deb.sh          # V8 PDFium -> linux/dist/readerdeck_<version>_amd64.deb
-sudo apt install ./readerdeck_0.1.0_amd64.deb
+sudo apt install ./readerdeck_1.0.0_amd64.deb
 ```
 
 Builds in an Ubuntu 24.04 container (podman), so it links against Ubuntu's

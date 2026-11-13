@@ -51,8 +51,11 @@ fn main() -> glib::ExitCode {
                 .application_name("ReaderDeck")
                 .application_icon(APP_ID)
                 .version(env!("CARGO_PKG_VERSION"))
-                .comments(format!("Minimal PDF reader on PDFium ({} build). Personal use.", readerdeck_engine::BUILD_VARIANT))
+                .developer_name("Hardus Bouwer")
+                .copyright("© 2026 Hardus Bouwer")
+                .comments(about_text())
                 .build();
+            d.add_legal_section("PDFium", Some("Copyright 2014 The PDFium Authors"), gtk::License::Bsd3, None);
             d.present(a.active_window().as_ref());
         });
         app.add_action(&about);
@@ -88,4 +91,32 @@ fn main() -> glib::ExitCode {
         open_paths(app, paths, None);
     });
     app.run()
+}
+
+/// Help › About text: the ReaderDeck story (same as the Windows About window)
+/// and what this build is made of.
+fn about_text() -> String {
+    let pdfium = include_str!("../../PDFIUM_VERSION").trim();
+    let engine = if readerdeck_engine::BUILD_VARIANT == "v8" { "V8 build: form JavaScript and XFA" } else { "plain build" };
+    format!(
+        "The story\n\n\
+         ReaderDeck started with a simple wish: a fast, no-nonsense PDF reader to replace \
+         Adobe Reader for everyday work. Open a file, fill in a form, sign it, print it, done. \
+         No accounts, no cloud, no subscriptions and nothing reporting back home.\n\n\
+         I built it by vibe coding with Claude Opus 5.5, Anthropic's AI model. I described what I \
+         wanted in plain words; Claude wrote the code, tested it against a pile of tricky PDFs \
+         (encrypted files, signed contracts, forms that calculate their own totals) and fixed \
+         whatever broke along the way.\n\n\
+         It all came together in two days. On 12 November 2026 the plan was written and the \
+         macOS and Android apps came to life. On 13 November 2026 the Linux and Windows versions \
+         followed: four platforms sharing one engine, PDFium (the PDF engine inside Google Chrome), \
+         so a form filled in on one device looks the same on all the others.\n\n\
+         The name says what it is: a deck of pages, with a bookmark to keep your place.\n\n\
+         Hardus Bouwer, 13 November 2026\n\n\
+         Under the hood\n\n\
+         PDF engine: PDFium {pdfium} ({engine}).\n\
+         App: GTK 4 and libadwaita, written in Rust.\n\
+         Your settings and saved signatures stay on this computer in ~/.local/share/readerdeck \
+         and ~/.local/state/readerdeck."
+    )
 }
