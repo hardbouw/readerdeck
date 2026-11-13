@@ -5,7 +5,7 @@
 -->
 <Project Sdk="WixToolset.Sdk/5.0.2">
   <PropertyGroup>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.0</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.1</ProductVersion>
     <AppDir Condition="'$(AppDir)' == ''">$(MSBuildThisFileDirectory)..\dist\ReaderDeck</AppDir>
     <!-- AppDir may come from the command line (a global property cannot be reassigned): normalise a copy -->
     <HarvestDir>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::GetFullPath('$(AppDir)'))))</HarvestDir>

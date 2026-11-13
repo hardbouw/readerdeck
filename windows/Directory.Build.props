@@ -10,12 +10,12 @@
     <!-- PDFium build shipped next to the app: v8 (form JavaScript + XFA) or plain -->
     <PdfiumVariant Condition="'$(PdfiumVariant)' == ''">v8</PdfiumVariant>
     <PdfiumRoot>$(MSBuildThisFileDirectory)ThirdParty\</PdfiumRoot>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>ReaderDeck</Product>
     <Company>Hardus Bouwer</Company>
     <Authors>Hardus Bouwer</Authors>
     <Copyright>© 2026 Hardus Bouwer</Copyright>
-    <!-- show "1.0.0" in file properties, not "1.0.0+<git commit>" -->
+    <!-- show "1.0.1" in file properties, not "1.0.1+<git commit>" -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>

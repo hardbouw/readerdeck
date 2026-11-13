@@ -5,8 +5,8 @@
 # Nothing needs to be installed on the target machine: the .NET runtime and
 # PDFium (V8 build, form JavaScript + XFA) ship inside the app.
 #
-#   powershell -ExecutionPolicy Bypass -File windows\scripts\build-installer.ps1 [-Version 1.0.0]
-param([string] $Version = '1.0.0')
+#   powershell -ExecutionPolicy Bypass -File windows\scripts\build-installer.ps1 [-Version 1.0.1]
+param([string] $Version = '1.0.1')
 $ErrorActionPreference = 'Stop'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $Win = Split-Path -Parent $PSScriptRoot
