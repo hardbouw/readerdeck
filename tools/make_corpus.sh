@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Creates tools/.venv (if missing) and generates testpdfs/generated/.
-# Needs: python3, qpdf, openssl (brew install qpdf openssl).
+# Needs: python3, qpdf, openssl (macOS: brew install qpdf openssl;
+# Fedora: sudo dnf install qpdf openssl wqy-zenhei-fonts).
 set -euo pipefail
 TOOLS="$(cd "$(dirname "$0")" && pwd)"
 if [ ! -x "$TOOLS/.venv/bin/python" ]; then

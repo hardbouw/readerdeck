@@ -36,3 +36,13 @@ android/**/build/
 android/local.properties
 android/.poc-out/
 android/.kotlin/
+
+# Linux
+linux/ThirdParty/
+linux/target/
+linux/target-v8/
+linux/.poc-out/
+linux/target-install-*/
+linux/.flatpak-build/
+.flatpak-builder/
+*.flatpak

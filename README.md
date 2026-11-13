@@ -6,6 +6,7 @@ Minimal native PDF reader on PDFium. See [SPEC.md](SPEC.md) for scope and
 ```
 macos/      Swift package: PDFium engine (ReaderDeckEngine), headless PoC (readerdeck-poc), the app (ReaderDeck)
 android/    Gradle project: :engine (Kotlin + JNI over PDFium), :app (viewer)
+linux/      Cargo workspace: engine (Rust over PDFium), poc (readerdeck-poc), app (GTK 4 + libadwaita)
 tools/      corpus generation and verification scripts (Python venv, gitignored)
 testpdfs/   generated/ (recreated by script, gitignored) and manual/ (files you supply)
 ```
@@ -16,7 +17,8 @@ Common first step (both platforms use the generated corpus):
 tools/make_corpus.sh               # creates tools/.venv and generates testpdfs/generated/
 ```
 
-Host tools: `brew install qpdf poppler mupdf-tools openssl`, `python3`, and `gh`
+Host tools: `brew install qpdf poppler mupdf-tools openssl` (Fedora: `sudo dnf
+install qpdf poppler-utils mupdf openssl wqy-zenhei-fonts`), `python3`, and `gh`
 (authenticated) to verify the PDFium build attestations.
 
 ## macOS
@@ -81,6 +83,72 @@ A headless emulator for the tests:
 ~/Library/Android/sdk/emulator/emulator -avd Pixel_9 -no-window -no-audio -no-boot-anim -no-snapshot-save
 ```
 
+## Linux (Fedora)
+
+Targets Fedora Workstation (GNOME, Wayland); builds on any distro with GTK 4.14+
+and libadwaita 1.5+, and runs everywhere through Flatpak. Plan and status:
+[LINUX_PLAN.md](LINUX_PLAN.md).
+
+```sh
+sudo dnf install -y rust cargo clang-devel gcc pkgconf-pkg-config gtk4-devel libadwaita-devel \
+  qpdf poppler-utils mupdf openssl python3 wqy-zenhei-fonts
+linux/scripts/fetch-pdfium.sh      # PDFium linux-x64, plain + V8 (same tag), checksum + attestation
+```
+
+### Engine tests and PoC
+
+The PDFium variant is a **build-time** choice, one target directory each:
+
+```sh
+cd linux
+cargo test                                                   # plain PDFium -> target/
+PDFIUM_VARIANT=v8 cargo test --target-dir target-v8          # V8 + XFA PDFium -> target-v8/
+scripts/run-poc.sh v8                                        # open table + Q1..Q4 + variant probe, then host verification
+scripts/run-poc.sh plain
+```
+
+`run-poc.sh` builds `readerdeck-poc`, which writes its outputs to
+`linux/.poc-out/<variant>/poc/` (same layout as Android), then runs
+`tools/verify_linux.py` (qpdf, poppler, mupdf, pyHanko).
+
+### The app
+
+```sh
+linux/scripts/install.sh            # release build, V8 PDFium, into ~/.local (bin, lib, desktop file, icon)
+linux/scripts/install.sh plain      # same with plain PDFium (no form JavaScript)
+linux/scripts/install.sh --uninstall
+xdg-mime default local.readerdeck.ReaderDeck.desktop application/pdf   # optional: default PDF viewer
+```
+
+During development: `cd linux && PDFIUM_VARIANT=v8 cargo run -p readerdeck --target-dir target-v8 -- file.pdf`.
+Saved signatures live in `~/.local/share/readerdeck/signatures/`, last page and
+zoom per file in `~/.local/state/readerdeck/positions.json`.
+
+Headless screenshots (no window on your desktop) use GTK's Broadway backend and a
+small dev hook in the app:
+
+```sh
+gtk4-broadwayd :7 &
+GDK_BACKEND=broadway BROADWAY_DISPLAY=:7 READERDECK_SNAPSHOT=/tmp/shot.png \
+  READERDECK_SCRIPT="search=lazy dog;zoom=2;tool=highlight;drag=1,0.3,0.34,0.6,0.34;action=win.save" \
+  linux/target-v8/debug/readerdeck copy-of.pdf
+```
+
+Steps: `zoom=`, `page=`, `search=`, `tool=`, `action=win.<name>`, `sidebar=`,
+`click=page,fx,fy`, `drag=page,fx0,fy0,fx1,fy1`, `type=`, `key=<GDK key name>`,
+`arm` (first saved signature), `export=<file.pdf>` (print to PDF), `wait=ms`.
+`READERDECK_SNAPSHOT_EARLY=1` snapshots 2.5 s after start (dialogs while opening)
+and prints the open dialog's text.
+
+### Flatpak (other distros)
+
+```sh
+flatpak install --user flathub org.gnome.Sdk//50 org.freedesktop.Sdk.Extension.rust-stable//25.08
+flatpak-builder --user --install --force-clean linux/.flatpak-build linux/flatpak/local.readerdeck.ReaderDeck.yml
+flatpak run local.readerdeck.ReaderDeck
+flatpak build-bundle ~/.local/share/flatpak/repo readerdeck.flatpak local.readerdeck.ReaderDeck   # one file for another machine
+```
+
 ## Windows
 
 Not started: this Mac has no .NET SDK / Windows SDK (WinUI 3 cannot be
@@ -88,9 +156,10 @@ built here). See PHASE1_REPORT.md for what to run on a Windows machine.
 
 ## Updating PDFium
 
-Edit `macos/PDFIUM_VERSION` and `android/PDFIUM_VERSION`, delete the lines in
-the matching `PDFIUM_SHA256`, run the fetch scripts with `FORCE=1` (they
-re-verify the attestation and record new sums), then rerun both PoCs.
+Edit `macos/PDFIUM_VERSION`, `android/PDFIUM_VERSION` and `linux/PDFIUM_VERSION`,
+delete the lines in the matching `PDFIUM_SHA256`, run the fetch scripts with
+`FORCE=1` (they re-verify the attestation and record new sums), update the URL
+and sha256 in `linux/flatpak/local.readerdeck.ReaderDeck.yml`, then rerun all PoCs.
 
 ## Regenerating the corpus
 

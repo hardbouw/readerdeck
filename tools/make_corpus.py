@@ -154,14 +154,20 @@ def make_cjk() -> None:
     if not p:
         return
     # Arial Unicode ships with macOS and has TrueType outlines (reportlab cannot
-    # embed CFF/OTF). The subset is embedded; the file stays local (gitignored).
+    # embed CFF/OTF, which rules out Noto CJK). On Linux, WenQuanYi Zen Hei
+    # (Fedora: wqy-zenhei-fonts) covers Chinese, Japanese and Korean. The
+    # subset is embedded; the file stays local (gitignored).
     candidates = ["/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-                  "/Library/Fonts/Arial Unicode.ttf"]
+                  "/Library/Fonts/Arial Unicode.ttf",
+                  "/usr/share/fonts/wqy-zenhei-fonts/wqy-zenhei.ttc",
+                  "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
+                  "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"]
     font = next((f for f in candidates if Path(f).exists()), None)
     if not font:
-        failed.append((p.name, "no TrueType CJK font found (need Arial Unicode.ttf)"))
+        failed.append((p.name, "no TrueType CJK font found (macOS: Arial Unicode.ttf; "
+                               "Fedora: sudo dnf install wqy-zenhei-fonts)"))
         return
-    pdfmetrics.registerFont(TTFont("CJK", font))
+    pdfmetrics.registerFont(TTFont("CJK", font, subfontIndex=0))
     c = canvas.Canvas(str(p), pagesize=A4)
     w, h = A4
     c.setFont("CJK", 24)

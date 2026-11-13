@@ -1,0 +1,3 @@
+//! Raw PDFium bindings (bindgen over wrapper.h). Call only on the PDFium thread.
+#![allow(non_upper_case_globals, non_camel_case_types, non_snake_case, dead_code, unsafe_op_in_unsafe_fn)]
+include!(concat!(env!("OUT_DIR"), "/bindings.rs"));

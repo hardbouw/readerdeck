@@ -1,0 +1,10 @@
+[package]
+name = "readerdeck-poc"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+readerdeck-engine = { path = "../engine" }
+png = "0.17"
+serde_json = "1"

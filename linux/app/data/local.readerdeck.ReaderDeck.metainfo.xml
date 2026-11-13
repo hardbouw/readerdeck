@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>local.readerdeck.ReaderDeck</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>ReaderDeck</name>
+  <summary>Minimal PDF reader on PDFium</summary>
+  <description>
+    <p>Read, fill, sign and mark up PDF files. Personal use.</p>
+  </description>
+  <launchable type="desktop-id">local.readerdeck.ReaderDeck.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.1.0" date="2026-11-13"/></releases>
+</component>

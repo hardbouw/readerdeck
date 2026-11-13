@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/local/readerdeck/ReaderDeck">
+    <file>style.css</file>
+    <file alias="icons/scalable/actions/readerdeck-pointer-symbolic.svg">icons/readerdeck-pointer-symbolic.svg</file>
+    <file alias="icons/scalable/actions/readerdeck-highlight-symbolic.svg">icons/readerdeck-highlight-symbolic.svg</file>
+    <file alias="icons/scalable/actions/readerdeck-note-symbolic.svg">icons/readerdeck-note-symbolic.svg</file>
+    <file alias="icons/scalable/actions/readerdeck-signature-symbolic.svg">icons/readerdeck-signature-symbolic.svg</file>
+    <file alias="icons/scalable/apps/local.readerdeck.ReaderDeck.svg">icons/local.readerdeck.ReaderDeck.svg</file>
+  </gresource>
+</gresources>

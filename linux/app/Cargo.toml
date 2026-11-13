@@ -1,0 +1,15 @@
+[package]
+name = "readerdeck"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+readerdeck-engine = { path = "../engine" }
+# API floor: GTK 4.14 / libadwaita 1.5 (builds on current Ubuntu LTS and Debian stable).
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+serde_json = "1"
+
+[build-dependencies]
+glib-build-tools = "0.22"

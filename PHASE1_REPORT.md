@@ -1,27 +1,27 @@
-# ReaderDeck: Phase 1 report (macOS app, Android Phase 0 + app)
+# ReaderDeck: Phase 1 report (macOS app, Android and Linux Phase 0 + app)
 
 Date: 2026-11-12. Same PDFium release on both platforms: bblanchon
 chromium/8138 (PDFium 159.0.8138.0), plain and V8, attestation-verified.
 
 ## What exists now
 
-| | macOS | Android | Windows |
-|---|---|---|---|
-| Engine | `macos/ReaderDeckEngine` (Swift 6, one serial PDFium executor) | `android/engine` (Kotlin + C JNI, one PDFium thread) | not started |
-| Phase 0 PoC (Q1-Q4) | `readerdeck-poc` + Swift tests | instrumented tests + host verification | not started |
-| App | `ReaderDeck.app` (SwiftUI + AppKit) | `local.readerdeck.app` (framework Views) | not started |
+| | macOS | Android | Linux (Fedora) | Windows |
+|---|---|---|---|---|
+| Engine | `macos/ReaderDeckEngine` (Swift 6, one serial PDFium executor) | `android/engine` (Kotlin + C JNI, one PDFium thread) | `linux/engine` (Rust, one PDFium thread) | not started |
+| Phase 0 PoC (Q1-Q4) | `readerdeck-poc` + Swift tests | instrumented tests + host verification | `readerdeck-poc` + Rust tests + host verification | not started |
+| App | `ReaderDeck.app` (SwiftUI + AppKit) | `local.readerdeck.app` (framework Views) | `readerdeck` (GTK 4 + libadwaita), Flatpak | not started |
 
 Windows could not be started here: no .NET SDK or Windows SDK on this Mac,
 and WinUI 3 builds only on Windows.
 
 ## Phase 0 results, final
 
-| Q | macOS plain | macOS V8 | Android plain | Android V8 |
-|---|---|---|---|---|
-| Q1 render | PASS | PASS | PASS | PASS |
-| Q2 form round-trip | PASS | PASS | PASS | PASS |
-| Q3 incremental save vs signature | **PASS** (was PARTIAL) | **PASS** | PASS | PASS |
-| Q4 encryption preserved | PASS | PASS | PASS | PASS |
+| Q | macOS plain | macOS V8 | Android plain | Android V8 | Linux plain | Linux V8 |
+|---|---|---|---|---|---|---|
+| Q1 render | PASS | PASS | PASS | PASS | PASS | PASS |
+| Q2 form round-trip | PASS | PASS | PASS | PASS | PASS | PASS |
+| Q3 incremental save vs signature | **PASS** (was PARTIAL) | **PASS** | PASS | PASS | PASS | PASS |
+| Q4 encryption preserved | PASS | PASS | PASS | PASS | PASS | PASS |
 
 **Q3 fix: pruned incremental saves.** PDFium has no dirty tracking: on
 `FPDF_INCREMENTAL` it re-writes every object it parsed. The engine now also
@@ -117,3 +117,76 @@ See README.md. In short:
   - Return, Place, a click outside it, a tool change, Save or Print writes it into the PDF; Delete, Esc or Remove discards it.
 - **Annotations always render on top of form fields.** PDFium's `FPDF_FFLDraw` paints form fields after all other annotations, so a signature over a field was hidden. Pages with annotations are now rendered with and without them; after the fields are drawn, every pixel the annotations changed is copied back on top. Pages without annotations still render in a single pass.
 - **Tests:** `stampRendersAboveFormFields` (macOS) and `stampAboveFormFields` (Android). In the saved file the stamp follows the widgets in /Annots, so poppler also draws it on top (checked).
+
+## Linux (Fedora 45, GNOME on Wayland, x86_64), 2026-11-13
+
+Rust engine, PoC and GTK 4 + libadwaita app; plan in LINUX_PLAN.md. Same
+PDFium release (bblanchon chromium/8138, `pdfium-linux-x64` and
+`pdfium-v8-linux-x64`), attestation-verified; the `.so` needs only glibc 2.17.
+
+**Engine:** `linux/engine` is a port of the PDFium side of `pdfium_jni.c` with
+the API of `PdfEngine.kt` / `PdfEngine.swift`; all fixes from the findings above
+are carried over. The macOS engine tests are ported to `cargo test`
+(`linux/engine/tests/engine_tests.rs` + unit tests), plus one new test for
+finding 6 below: 27/27 pass on plain and on V8.
+
+**Phase 0** (`linux/scripts/run-poc.sh plain|v8`, verified on the host with qpdf,
+poppler, mupdf and pyHanko):
+- **Q1:** 24 renders, none visibly different from poppler and mupdf. 500-page file (V8 / plain): first page in a fresh process 20.6 / 15.8 ms; warm open + first page median 8.5 / 6.6 ms; page 1 at 1x 5.8 / 6.3 ms and 2x 20.7 / 20.8 ms; all 500 pages at 0.25x 429 / 472 ms. Peak RSS 54 MiB for the whole Q1 run.
+- **Q2:** values visible 7/7 in poppler and mupdf; `qpdf --check` exits 0; read back 7/7 (full and incremental saves).
+- **Q3:** signed.pdf, note edited: 11,940 → 14,056 bytes pruned (16,598 unpruned). pyHanko: pruned `FORM_FILLING`, `docmdp_ok=true`, `bottom_line=true`; unpruned `OTHER`; full rewrite breaks the signature. No edit: saved bytes identical to the original.
+- **Q4:** all 6 encryption schemes keep R, P and cipher methods and the same `--requires-password` result, for full and incremental saves.
+
+**Finding 1 resolved for Linux:** the `AFNumber_Format` format script **runs on
+Linux V8** (appearance "R 1,234.50", like macOS). The Android difference is
+therefore specific to the Android build, not to non-Apple PDFium in general.
+
+**Linux-specific findings:**
+1. **CJK corpus font.** `cjk_embedded.pdf` needs a TrueType CJK font; Noto CJK
+   (Fedora's default) has CFF outlines that reportlab cannot embed.
+   `make_corpus.py` now also looks for WenQuanYi Zen Hei (`wqy-zenhei-fonts`).
+2. **Text stamps with non-Latin-1 text** embed DejaVu Sans (Latin, Greek,
+   Cyrillic) or Droid Sans Fallback (CJK) on Fedora; without them they fall back
+   to Helvetica (Latin-1 only).
+3. **Markup selections** snap the drag ends to the nearest character within 30 pt;
+   with PDFium's 6 pt hit test a drag that overshoots the end of a line marked nothing.
+4. **Signature stamp on a signed file:** saved incrementally, the original bytes
+   stay an exact prefix and pyHanko reports the signature intact and valid; the
+   modification level is `OTHER` (an annotation was added after signing), as it
+   would be in any viewer. Form filling alone stays `FORM_FILLING` (Q3).
+5. **No Acrobat on Linux:** Adobe.APS / Adobe.PubSec files and dynamic XFA get a
+   message instead of the "Open in Adobe Reader" hand-off.
+6. **V8/XFA builds: stale page index after inserting pages (affects all
+   platforms).** In the XFA build, `FPDF_LoadPage` goes through the XFA
+   context's per-index page cache, which `FPDFPage_New` and
+   `FPDF_ImportPagesByIndex` do not update. After inserting a page in the
+   middle, loading that index returns the page that used to be there, so
+   "insert blank page, then rotate it" rotated the next page. The saved page
+   tree is correct; moving and deleting pages are not affected. The Linux
+   engine reopens the document from an incremental in-memory save after insert
+   and import in XFA builds (the bytes still start with the original file, so
+   signatures stay valid). Test: `pages_inserted_in_the_middle_load_correctly`.
+   **The macOS and Android engines make the same calls without a refresh, so
+   their V8 builds very likely have the same bug** (not run here: no Mac or
+   Android device). Port the fix and the test there.
+
+**App** (`linux/scripts/install.sh` → `~/.local`; the Flatpak manifest is written but not built yet): checked headless
+with GTK's Broadway backend and the app's `READERDECK_SNAPSHOT` /
+`READERDECK_SCRIPT` hook (README), on screenshots and on the saved files:
+
+| Feature | Linux app |
+|---|---|
+| View all PDF versions, encrypted (password prompt) | ▲ password dialog |
+| Unsupported security (APS/PubSec) | ▲ message (no Acrobat on Linux) |
+| Form detection and filling (all field types, JS) | ▲ click + typing + Tab; JS total=5 and "R 1,234.50" on screen; saved total=42 read back with pikepdf |
+| Text on form-less PDFs (stamp) | in code (Text tool → dialog); engine ✓ |
+| Saved signatures (draw / type / image) | ▲ placed, moved, committed, saved; signature still intact + valid (pyHanko) |
+| Print | ▲ print-to-PDF export: 8 pages, rotated page correct (300 dpi PDFium renders) |
+| Search | ▲ 90 hits highlighted, results list |
+| Thumbnails | ▲ sidebar, refresh after edits |
+| Bookmarks (outline) | ▲ sidebar |
+| Page tools (rotate, delete, move, insert blank, import, extract) | ▲ rotate; others in code (thumbnail context menu); engine ✓ |
+| Light markup (highlight, underline, strike-out, ink, note; delete) | ▲ highlight, underline, strike-out, ink saved (pikepdf); note dialog and delete (right-click) in code |
+| Signed files saved incrementally (pruned) | ▲ banner; original is an exact prefix after save |
+| Zoom with sharp tiles | ▲ 500% sharp (full-resolution tile of the visible part) |
+| Recent files, remembered page and zoom, unsaved-changes prompt | ▲ recent list on the start page; others in code |

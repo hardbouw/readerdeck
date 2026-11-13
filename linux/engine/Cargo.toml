@@ -1,0 +1,13 @@
+[package]
+name = "readerdeck-engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+# Exposes DEP_PDFIUM_LIB_DIR to dependents (their build.rs sets the rpath).
+links = "pdfium"
+
+[build-dependencies]
+bindgen = "0.72"
+
+[dev-dependencies]
+pollster = "0.4"

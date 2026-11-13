@@ -1,0 +1,67 @@
+# Flatpak build of ReaderDeck (runs on any distro with Flatpak).
+#   flatpak-builder --user --install --force-clean --install-deps-from=flathub \
+#     linux/.flatpak-build linux/flatpak/local.readerdeck.ReaderDeck.yml
+#   flatpak build-bundle ~/.local/share/flatpak/repo readerdeck.flatpak local.readerdeck.ReaderDeck
+# Personal use: cargo fetches crates during the build (--share=network), so
+# no vendored cargo-sources.json is needed.
+id: local.readerdeck.ReaderDeck
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: readerdeck
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Save writes a temporary file next to the PDF and renames it, which the
+  # document portal does not allow; personal use, so give home access.
+  - --filesystem=home
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+modules:
+  - name: pdfium
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/pdfium-v8
+      - cp -r include lib /app/pdfium-v8/
+      - install -Dm644 lib/libpdfium.so /app/lib/readerdeck/libpdfium.so
+    sources:
+      - type: archive
+        url: https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8138/pdfium-v8-linux-x64.tgz
+        sha256: 0e48bf1d91780af83d2dcf0fdca3cd75c9c5e722446b5d4aaee363d311d6b053
+        strip-components: 0
+
+  - name: readerdeck
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+      env:
+        PDFIUM_VARIANT: v8
+        PDFIUM_DIR: /app/pdfium-v8
+        READERDECK_INSTALL: '1'
+        CARGO_HOME: /run/build/readerdeck/cargo
+    build-commands:
+      - cargo build --release -p readerdeck --manifest-path linux/Cargo.toml --target-dir target
+      - install -Dm755 target/release/readerdeck /app/bin/readerdeck
+      - install -Dm644 linux/app/data/local.readerdeck.ReaderDeck.desktop /app/share/applications/local.readerdeck.ReaderDeck.desktop
+      - install -Dm644 linux/app/data/icons/local.readerdeck.ReaderDeck.svg /app/share/icons/hicolor/scalable/apps/local.readerdeck.ReaderDeck.svg
+      - install -Dm644 linux/app/data/local.readerdeck.ReaderDeck.metainfo.xml /app/share/metainfo/local.readerdeck.ReaderDeck.metainfo.xml
+      - rm -rf /app/pdfium-v8
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - linux/target
+          - linux/target-v8
+          - linux/ThirdParty
+          - linux/.flatpak-build
+          - linux/.poc-out
+          - macos
+          - android
+          - tools/.venv
+          - testpdfs
+          - .flatpak-builder

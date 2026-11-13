@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e5534b"/><stop offset="1" stop-color="#c0392b"/></linearGradient></defs>
+  <rect x="20" y="16" width="80" height="100" rx="8" fill="#deddda"/>
+  <rect x="28" y="10" width="80" height="100" rx="8" fill="#ffffff" stroke="#c0bfbc" stroke-width="2"/>
+  <rect x="40" y="28" width="56" height="6" rx="3" fill="#9a9996"/>
+  <rect x="40" y="42" width="48" height="6" rx="3" fill="#c0bfbc"/>
+  <rect x="40" y="56" width="52" height="6" rx="3" fill="#c0bfbc"/>
+  <rect x="40" y="70" width="36" height="6" rx="3" fill="#c0bfbc"/>
+  <path d="M44 96c5-9 9-20 13-20s-3 18 2 18 6-10 10-10-1 8 3 8 6-4 14-4" fill="none" stroke="#1c71d8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="8" y="78" width="44" height="34" rx="6" fill="url(#g)"/>
+  <text x="30" y="102" font-family="sans-serif" font-size="17" font-weight="bold" fill="#fff" text-anchor="middle">PDF</text>
+</svg>

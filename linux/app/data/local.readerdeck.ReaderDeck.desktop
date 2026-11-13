@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=ReaderDeck
+GenericName=PDF Reader
+Comment=Read, fill, sign and mark up PDF files
+Exec=readerdeck %F
+Icon=local.readerdeck.ReaderDeck
+Terminal=false
+Categories=Office;Viewer;GTK;
+MimeType=application/pdf;
+Keywords=PDF;Reader;Viewer;Form;Signature;
+StartupNotify=true
+DBusActivatable=false
