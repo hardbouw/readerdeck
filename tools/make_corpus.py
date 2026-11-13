@@ -149,34 +149,68 @@ def make_corrupt() -> None:
         made.append(p.name)
 
 
+# TrueType fonts with CJK glyphs (reportlab cannot embed CFF/OTF, which rules
+# out Noto CJK), as (path, subfont index). Each character is drawn with the
+# first font that has it. Arial Unicode (macOS) and WenQuanYi Zen Hei (Linux;
+# Fedora: wqy-zenhei-fonts) cover everything on their own; Windows has no such
+# font, so YaHei draws Han + kana and Malgun Gothic draws Hangul.
+CJK_FONTS = [
+    ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", 0),
+    ("/Library/Fonts/Arial Unicode.ttf", 0),
+    ("/usr/share/fonts/wqy-zenhei-fonts/wqy-zenhei.ttc", 0),
+    ("/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc", 0),
+    ("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 0),
+    ("C:/Windows/Fonts/msyh.ttc", 0),
+    ("C:/Windows/Fonts/malgun.ttf", 0),
+]
+
+
+def draw_runs(c: canvas.Canvas, fonts: list, x: float, y: float, text: str, size: float) -> list[str]:
+    """Draws text in runs of one font each; returns the characters no font has."""
+    runs: list[list] = []
+    missing = []
+    for ch in text:
+        name = next((n for n, cmap in fonts if ord(ch) in cmap), None)
+        if name is None:
+            if not ch.isspace():
+                missing.append(ch)
+            name = runs[-1][0] if runs else fonts[0][0]
+        if runs and runs[-1][0] == name:
+            runs[-1][1] += ch
+        else:
+            runs.append([name, ch])
+    for name, run in runs:
+        c.setFont(name, size)
+        c.drawString(x, y, run)
+        x += pdfmetrics.stringWidth(run, name, size)
+    return missing
+
+
 def make_cjk() -> None:
     p = target("cjk_embedded.pdf")
     if not p:
         return
-    # Arial Unicode ships with macOS and has TrueType outlines (reportlab cannot
-    # embed CFF/OTF, which rules out Noto CJK). On Linux, WenQuanYi Zen Hei
-    # (Fedora: wqy-zenhei-fonts) covers Chinese, Japanese and Korean. The
-    # subset is embedded; the file stays local (gitignored).
-    candidates = ["/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-                  "/Library/Fonts/Arial Unicode.ttf",
-                  "/usr/share/fonts/wqy-zenhei-fonts/wqy-zenhei.ttc",
-                  "/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
-                  "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"]
-    font = next((f for f in candidates if Path(f).exists()), None)
-    if not font:
+    # The subsets are embedded; the file stays local (gitignored).
+    fonts = []
+    for i, (path, index) in enumerate(CJK_FONTS):
+        if Path(path).exists():
+            font = TTFont(f"CJK{i}", path, subfontIndex=index)
+            pdfmetrics.registerFont(font)
+            fonts.append((f"CJK{i}", font.face.charToGlyph))
+    if not fonts:
         failed.append((p.name, "no TrueType CJK font found (macOS: Arial Unicode.ttf; "
-                               "Fedora: sudo dnf install wqy-zenhei-fonts)"))
+                               "Fedora: sudo dnf install wqy-zenhei-fonts; Windows: msyh.ttc + malgun.ttf)"))
         return
-    pdfmetrics.registerFont(TTFont("CJK", font, subfontIndex=0))
     c = canvas.Canvas(str(p), pagesize=A4)
     w, h = A4
-    c.setFont("CJK", 24)
-    c.drawString(60, h - 100, "中文测试 日本語のテスト 한국어 테스트")
-    c.setFont("CJK", 14)
+    missing = draw_runs(c, fonts, 60, h - 100, "中文测试 日本語のテスト 한국어 테스트", 24)
     lines = ["这是一个嵌入字体的中文文档。", "これは埋め込みフォントの日本語文書です。",
              "이것은 임베디드 글꼴이 있는 한국어 문서입니다.", "Mixed: ReaderDeck 阅读器 リーダー 리더"]
     for i, line in enumerate(lines):
-        c.drawString(60, h - 160 - i * 30, line)
+        missing += draw_runs(c, fonts, 60, h - 160 - i * 30, line, 14)
+    if missing:
+        failed.append((p.name, f"no font has: {''.join(sorted(set(missing)))}"))
+        return
     c.save()
     made.append(p.name)
 
@@ -316,6 +350,26 @@ def make_simple_form(path: Path, title: str) -> None:
     c.save()
 
 
+def encrypt(src: Path, dst: Path, user: str, owner: str, bits: str, extra: list[str]) -> None:
+    """`qpdf --encrypt`. Without the qpdf CLI (e.g. Windows) the same libqpdf
+    is driven through pikepdf with the equivalent settings."""
+    if shutil.which("qpdf"):
+        # --allow-weak-crypto is a global option (needed for RC4 and R5)
+        run(["qpdf", "--allow-weak-crypto", "--encrypt", user, owner, bits, *extra, "--", str(src), str(dst)])
+        return
+    R = {"40": 2, "128": 4 if "--use-aes=y" in extra else 3, "256": 5 if "--force-R5" in extra else 6}[bits]
+    off = {a.split("=")[0].lstrip("-") for a in extra if a.endswith(("=n", "=none"))}
+    allow = pikepdf.Permissions(
+        accessibility=True, extract="extract" not in off,
+        modify_annotation=not off & {"modify", "annotate"}, modify_assembly="modify" not in off,
+        modify_form=not off & {"modify", "form"}, modify_other="modify" not in off,
+        print_lowres="print" not in off, print_highres="print" not in off)
+    with pikepdf.open(src) as pdf:
+        # metadata: R2/R3 always encrypt it (the /EncryptMetadata switch is V4+ only)
+        pdf.save(dst, encryption=pikepdf.Encryption(user=user, owner=owner, R=R, aes=R >= 4,
+                                                    metadata=R >= 4, allow=allow))
+
+
 def make_encrypted(passwords: dict) -> None:
     base = WORK / "enc_base.pdf"
     make_simple_form(base, "Encrypted test document")
@@ -324,16 +378,15 @@ def make_encrypted(passwords: dict) -> None:
         p = target(name)
         if not p:
             continue
-        # --allow-weak-crypto is a global option (needed for RC4 and R5)
-        run(["qpdf", "--allow-weak-crypto", "--encrypt", USER_PW, OWNER_PW, bits, *extra, "--", str(base), str(p)])
+        encrypt(base, p, USER_PW, OWNER_PW, bits, extra)
         made.append(name)
     name = "enc_owner_only.pdf"
     passwords[name] = {"user": "", "owner": OWNER_PW, "filter": "Standard", "V": 5, "R": 6,
                        "cipher": "AES-256", "restrictions": "print=none modify=none"}
     p = target(name)
     if p:
-        run(["qpdf", "--encrypt", "", OWNER_PW, "256", "--print=none", "--modify=none",
-             "--extract=n", "--annotate=n", "--form=n", "--", str(base), str(p)])
+        encrypt(base, p, "", OWNER_PW, "256",
+                ["--print=none", "--modify=none", "--extract=n", "--annotate=n", "--form=n"])
         made.append(name)
 
 

@@ -1,0 +1,409 @@
+<Window x:Class="ReaderDeck.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ReaderDeck.App"
+        Title="ReaderDeck" Width="1280" Height="860" MinWidth="720" MinHeight="480"
+        Icon="pack://application:,,,/Assets/ReaderDeck.png"
+        AllowDrop="True" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <Style x:Key="IconText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- toolbar icon buttons -->
+        <Style x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="MinWidth" Value="34" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+
+        <!-- tool rail: toggle-like radio buttons with icon over label -->
+        <Style x:Key="RailTool" TargetType="RadioButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+            <Setter Property="Width" Value="78" />
+            <Setter Property="Height" Value="54" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="GroupName" Value="Tools" />
+        </Style>
+        <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="78" />
+            <Setter Property="Height" Value="54" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="Padding" Value="2" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+        <Style x:Key="RailLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,3,0,0" />
+        </Style>
+        <Style x:Key="RailHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Opacity" Value="0.65" />
+            <Setter Property="Margin" Value="4,12,0,4" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="Banner" TargetType="Border">
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+    </Window.Resources>
+
+    <Window.InputBindings>
+        <KeyBinding Key="O" Modifiers="Control" Command="{x:Static local:MainWindow.OpenCommand}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{x:Static local:MainWindow.SaveCommand}" />
+        <KeyBinding Key="S" Modifiers="Control+Shift" Command="{x:Static local:MainWindow.SaveAsCommand}" />
+        <KeyBinding Key="P" Modifiers="Control" Command="{x:Static local:MainWindow.PrintCommand}" />
+        <KeyBinding Key="W" Modifiers="Control" Command="{x:Static local:MainWindow.CloseCommand}" />
+        <KeyBinding Key="F" Modifiers="Control" Command="{x:Static local:MainWindow.FindCommand}" />
+        <KeyBinding Key="F3" Command="{x:Static local:MainWindow.FindNextCommand}" />
+        <KeyBinding Key="F3" Modifiers="Shift" Command="{x:Static local:MainWindow.FindPreviousCommand}" />
+        <KeyBinding Key="OemPlus" Modifiers="Control" Command="{x:Static local:MainWindow.ZoomInCommand}" />
+        <KeyBinding Key="Add" Modifiers="Control" Command="{x:Static local:MainWindow.ZoomInCommand}" />
+        <KeyBinding Key="OemMinus" Modifiers="Control" Command="{x:Static local:MainWindow.ZoomOutCommand}" />
+        <KeyBinding Key="Subtract" Modifiers="Control" Command="{x:Static local:MainWindow.ZoomOutCommand}" />
+        <KeyBinding Key="D0" Modifiers="Control" Command="{x:Static local:MainWindow.ActualSizeCommand}" />
+        <KeyBinding Key="D2" Modifiers="Control" Command="{x:Static local:MainWindow.FitWidthCommand}" />
+        <KeyBinding Key="G" Modifiers="Control" Command="{x:Static local:MainWindow.GoToPageCommand}" />
+    </Window.InputBindings>
+
+    <DockPanel>
+        <!-- ============================== menu -->
+        <Menu DockPanel.Dock="Top" x:Name="MainMenu">
+            <MenuItem Header="_File">
+                <MenuItem Header="_Open…" InputGestureText="Ctrl+O" Click="Open_Click" />
+                <MenuItem Header="Open _Recent" x:Name="RecentMenu" SubmenuOpened="RecentMenu_Opened">
+                    <MenuItem Header="(none)" IsEnabled="False" />
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="_Save" InputGestureText="Ctrl+S" Click="Save_Click" x:Name="SaveMenu" />
+                <MenuItem Header="Save _As…" InputGestureText="Ctrl+Shift+S" Click="SaveAs_Click" x:Name="SaveAsMenu" />
+                <Separator />
+                <MenuItem Header="_Print…" InputGestureText="Ctrl+P" Click="Print_Click" x:Name="PrintMenu" />
+                <Separator />
+                <MenuItem Header="Open in Adobe Reader" Click="Adobe_Click" x:Name="AdobeMenu" />
+                <MenuItem Header="Document _properties" Click="Properties_Click" x:Name="PropertiesMenu" />
+                <Separator />
+                <MenuItem Header="_Close" InputGestureText="Ctrl+W" Click="Close_Click" />
+            </MenuItem>
+            <MenuItem Header="_Edit">
+                <MenuItem Header="_Copy" InputGestureText="Ctrl+C" Click="Copy_Click" />
+                <MenuItem Header="Select all text on page" InputGestureText="Ctrl+A" Click="SelectAll_Click" />
+                <Separator />
+                <MenuItem Header="_Find…" InputGestureText="Ctrl+F" Click="Find_Click" />
+                <MenuItem Header="Find next" InputGestureText="F3" Click="FindNext_Click" />
+                <MenuItem Header="Find previous" InputGestureText="Shift+F3" Click="FindPrev_Click" />
+            </MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem Header="Zoom _in" InputGestureText="Ctrl++" Click="ZoomIn_Click" />
+                <MenuItem Header="Zoom _out" InputGestureText="Ctrl+-" Click="ZoomOut_Click" />
+                <MenuItem Header="_Actual size" InputGestureText="Ctrl+0" Click="ActualSize_Click" />
+                <MenuItem Header="Fit _width" InputGestureText="Ctrl+2" Click="FitWidth_Click" />
+                <Separator />
+                <MenuItem Header="_Go to page…" InputGestureText="Ctrl+G" Click="GoToPage_Click" />
+                <MenuItem Header="Show _sidebar" IsCheckable="True" x:Name="SidebarMenu" Click="SidebarMenu_Click" />
+            </MenuItem>
+            <MenuItem Header="_Page" x:Name="PageMenu">
+                <MenuItem Header="Rotate _right" Click="RotateRight_Click" />
+                <MenuItem Header="Rotate _left" Click="RotateLeft_Click" />
+                <Separator />
+                <MenuItem Header="Move page _up" Click="MoveUp_Click" />
+                <MenuItem Header="Move page _down" Click="MoveDown_Click" />
+                <Separator />
+                <MenuItem Header="Insert _blank page after" Click="InsertBlank_Click" />
+                <MenuItem Header="_Insert pages from file after…" Click="InsertFile_Click" />
+                <MenuItem Header="_Extract page…" Click="Extract_Click" />
+                <Separator />
+                <MenuItem Header="_Delete page" Click="DeletePage_Click" />
+            </MenuItem>
+            <MenuItem Header="_Tools">
+                <MenuItem Header="_Select &amp; fill forms" Click="ToolMenu_Click" Tag="Select" />
+                <MenuItem Header="_Highlight" Click="ToolMenu_Click" Tag="Highlight" />
+                <MenuItem Header="_Underline" Click="ToolMenu_Click" Tag="Underline" />
+                <MenuItem Header="S_trike out" Click="ToolMenu_Click" Tag="StrikeOut" />
+                <MenuItem Header="_Draw" Click="ToolMenu_Click" Tag="Ink" />
+                <MenuItem Header="_Note" Click="ToolMenu_Click" Tag="Note" />
+                <MenuItem Header="Add te_xt" Click="ToolMenu_Click" Tag="Text" />
+                <Separator />
+                <MenuItem Header="Si_gnatures…" Click="ManageSignatures_Click" />
+            </MenuItem>
+            <MenuItem Header="_Help">
+                <MenuItem Header="Keyboard shortcuts" Click="Shortcuts_Click" />
+                <MenuItem Header="_About ReaderDeck" Click="About_Click" />
+            </MenuItem>
+        </Menu>
+
+        <!-- ============================== toolbar -->
+        <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}" Padding="6,5">
+            <DockPanel LastChildFill="False">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <Button Style="{StaticResource BarButton}" Click="Open_Click" ToolTip="Open (Ctrl+O)">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE8E5;" />
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="Save_Click" ToolTip="Save (Ctrl+S)" x:Name="SaveButton">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE74E;" />
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="Print_Click" ToolTip="Print (Ctrl+P)" x:Name="PrintButton">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE749;" />
+                    </Button>
+                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="6,2" />
+                    <Button Style="{StaticResource BarButton}" Click="SidebarToggle_Click" ToolTip="Show / hide sidebar">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE700;" />
+                    </Button>
+                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="6,2" />
+                    <Button Style="{StaticResource BarButton}" Click="PrevPage_Click" ToolTip="Previous page">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE70E;" />
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="NextPage_Click" ToolTip="Next page">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE70D;" />
+                    </Button>
+                    <TextBox x:Name="PageBox" Width="52" Margin="4,0" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             KeyDown="PageBox_KeyDown" ToolTip="Page number (Enter to go)" />
+                    <TextBlock x:Name="PageCountText" VerticalAlignment="Center" Margin="2,0,8,0" Opacity="0.75" />
+                    <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="6,2" />
+                    <Button Style="{StaticResource BarButton}" Click="ZoomOut_Click" ToolTip="Zoom out (Ctrl+-)">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE71F;" />
+                    </Button>
+                    <ComboBox x:Name="ZoomBox" Width="96" Margin="2,0" IsEditable="True" KeyDown="ZoomBox_KeyDown"
+                              SelectionChanged="ZoomBox_SelectionChanged" ToolTip="Zoom" />
+                    <Button Style="{StaticResource BarButton}" Click="ZoomIn_Click" ToolTip="Zoom in (Ctrl++)">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE8A3;" />
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="FitWidth_Click" ToolTip="Fit width (Ctrl+2)">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE9A6;" />
+                    </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Grid Width="240" Margin="4,0">
+                        <TextBox x:Name="SearchBox" VerticalContentAlignment="Center" Padding="26,4,6,4" KeyDown="SearchBox_KeyDown"
+                                 ToolTip="Find in document (Ctrl+F). Enter: next, Shift+Enter: previous" />
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE721;" FontSize="13" HorizontalAlignment="Left" Margin="8,0,0,0"
+                                   Opacity="0.6" IsHitTestVisible="False" />
+                    </Grid>
+                    <TextBlock x:Name="SearchCount" VerticalAlignment="Center" MinWidth="60" Margin="4,0" Opacity="0.75" />
+                    <Button Style="{StaticResource BarButton}" Click="FindPrev_Click" ToolTip="Previous match (Shift+F3)">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE70E;" />
+                    </Button>
+                    <Button Style="{StaticResource BarButton}" Click="FindNext_Click" ToolTip="Next match (F3)">
+                        <TextBlock Style="{StaticResource IconText}" Text="&#xE70D;" />
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ============================== status bar -->
+        <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerBrush}" Padding="10,4">
+            <DockPanel>
+                <TextBlock x:Name="SecurityText" DockPanel.Dock="Right" Opacity="0.75" Margin="12,0,0,0" />
+                <TextBlock x:Name="ZoomText" DockPanel.Dock="Right" Opacity="0.75" Margin="12,0,0,0" />
+                <TextBlock x:Name="StatusText" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <!-- ============================== body -->
+        <Grid x:Name="Body">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="SidebarColumn" Width="230" MinWidth="0" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- tool rail -->
+            <Border Grid.Column="0" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerBrush}" x:Name="Rail">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="6,4">
+                    <StackPanel x:Name="RailPanel" Width="80">
+                        <TextBlock Style="{StaticResource RailHeader}" Text="TOOLS" Margin="4,4,0,4" />
+                        <RadioButton Style="{StaticResource RailTool}" Tag="Select" Checked="RailTool_Checked" x:Name="ToolSelect" ToolTip="Select text and fill forms (Esc)">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE8B3;" /><TextBlock Style="{StaticResource RailLabel}" Text="Select" /></StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource RailTool}" Tag="Highlight" Checked="RailTool_Checked" ToolTip="Highlight text: drag over it">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE7E6;" /><TextBlock Style="{StaticResource RailLabel}" Text="Highlight" /></StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource RailTool}" Tag="Underline" Checked="RailTool_Checked" ToolTip="Underline text: drag over it">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE8DC;" /><TextBlock Style="{StaticResource RailLabel}" Text="Underline" /></StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource RailTool}" Tag="StrikeOut" Checked="RailTool_Checked" ToolTip="Strike out text: drag over it">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xEDE0;" /><TextBlock Style="{StaticResource RailLabel}" Text="Strike out" /></StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource RailTool}" Tag="Ink" Checked="RailTool_Checked" ToolTip="Draw freehand">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE76D;" /><TextBlock Style="{StaticResource RailLabel}" Text="Draw" /></StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource RailTool}" Tag="Note" Checked="RailTool_Checked" ToolTip="Add a sticky note: click on the page">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE70B;" /><TextBlock Style="{StaticResource RailLabel}" Text="Note" /></StackPanel>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource RailTool}" Tag="Text" Checked="RailTool_Checked" ToolTip="Add text (fill a form-less PDF): click where it goes">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE8D2;" /><TextBlock Style="{StaticResource RailLabel}" Text="Add text" /></StackPanel>
+                        </RadioButton>
+
+                        <TextBlock Style="{StaticResource RailHeader}" Text="SIGNATURES" />
+                        <ItemsControl x:Name="SignatureList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Width="78" Height="46" Margin="0,2" Padding="4" Click="Signature_Click" Focusable="False"
+                                            ToolTip="Click, then click on the page to place this signature">
+                                        <Image Source="{Binding Image}" Stretch="Uniform" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Style="{StaticResource RailButton}" Click="ManageSignatures_Click" ToolTip="Draw, type or upload a signature">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE710;" /><TextBlock Style="{StaticResource RailLabel}" x:Name="ManageSignaturesLabel" Text="New signature" /></StackPanel>
+                        </Button>
+
+                        <TextBlock Style="{StaticResource RailHeader}" Text="DOCUMENT" />
+                        <Button Style="{StaticResource RailButton}" Click="RotateRight_Click" ToolTip="Rotate the current page">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE7AD;" /><TextBlock Style="{StaticResource RailLabel}" Text="Rotate" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource RailButton}" Click="FitWidth_Click" ToolTip="Fit width">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE9A6;" /><TextBlock Style="{StaticResource RailLabel}" Text="Fit width" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource RailButton}" Click="Print_Click" ToolTip="Print (Ctrl+P)">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE749;" /><TextBlock Style="{StaticResource RailLabel}" Text="Print" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource RailButton}" Click="Save_Click" ToolTip="Save (Ctrl+S)">
+                            <StackPanel><TextBlock Style="{StaticResource IconText}" Text="&#xE74E;" /><TextBlock Style="{StaticResource RailLabel}" Text="Save" /></StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- sidebar -->
+            <TabControl Grid.Column="1" x:Name="Sidebar" Margin="0" Padding="0" BorderThickness="0">
+                <TabItem Header="Pages">
+                    <ListBox x:Name="ThumbList" BorderThickness="0" SelectionMode="Single" SelectionChanged="ThumbList_SelectionChanged"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Center">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,6" Loaded="Thumb_Loaded" Unloaded="Thumb_Unloaded">
+                                    <Border Background="White" BorderBrush="#40000000" BorderThickness="1" HorizontalAlignment="Center">
+                                        <Image Source="{Binding Image}" Width="{Binding Width}" Height="{Binding Height}" Stretch="Fill" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" Margin="0,4,0,0" FontSize="11.5" Opacity="0.8" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                        <ListBox.ContextMenu>
+                            <ContextMenu Opened="ThumbMenu_Opened">
+                                <MenuItem Header="Rotate right" Click="ThumbRotateRight_Click" />
+                                <MenuItem Header="Rotate left" Click="ThumbRotateLeft_Click" />
+                                <Separator />
+                                <MenuItem Header="Move up" Click="ThumbMoveUp_Click" />
+                                <MenuItem Header="Move down" Click="ThumbMoveDown_Click" />
+                                <Separator />
+                                <MenuItem Header="Insert blank page after" Click="ThumbInsertBlank_Click" />
+                                <MenuItem Header="Insert pages from file after…" Click="ThumbInsertFile_Click" />
+                                <MenuItem Header="Extract page…" Click="ThumbExtract_Click" />
+                                <Separator />
+                                <MenuItem Header="Delete page" Click="ThumbDelete_Click" x:Name="ThumbDeleteItem" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                    </ListBox>
+                </TabItem>
+                <TabItem Header="Bookmarks">
+                    <Grid>
+                        <ListBox x:Name="OutlineList" BorderThickness="0" SelectionChanged="OutlineList_SelectionChanged"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Title}" Margin="{Binding Indent}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="NoOutlineText" Text="This document has no bookmarks." Margin="14" Opacity="0.6" TextWrapping="Wrap" />
+                    </Grid>
+                </TabItem>
+                <TabItem Header="Search" x:Name="SearchTab">
+                    <ListBox x:Name="SearchResults" BorderThickness="0" SelectionChanged="SearchResults_SelectionChanged"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,3">
+                                    <TextBlock Text="{Binding PageLabel}" FontWeight="SemiBold" FontSize="11.5" />
+                                    <TextBlock Text="{Binding Context}" TextWrapping="Wrap" FontSize="12" Opacity="0.85" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </TabItem>
+            </TabControl>
+            <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Stretch" x:Name="SidebarSplitter" Background="Transparent" />
+
+            <!-- document area -->
+            <DockPanel Grid.Column="3">
+                <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" x:Name="SignedBanner" Background="#FFE7F3E8" BorderBrush="#FFB9DDBC">
+                    <TextBlock Foreground="#FF1E4620" TextWrapping="Wrap">
+                        <Run FontFamily="{StaticResource IconFont}" Text="&#xE72E;" />
+                        <Run Text=" This document is digitally signed. Saving appends your changes as an incremental update so the signature stays valid." />
+                    </TextBlock>
+                </Border>
+                <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" x:Name="FormBanner" Background="#FFE8EEFC" BorderBrush="#FFC3D1F5">
+                    <TextBlock Foreground="#FF1B3A7A" TextWrapping="Wrap">
+                        <Run FontFamily="{StaticResource IconFont}" Text="&#xE946;" />
+                        <Run Text=" This document has fillable form fields. Click a field to fill it; Tab moves to the next field." />
+                    </TextBlock>
+                </Border>
+                <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" x:Name="XfaBanner" Background="#FFFFF4E0" BorderBrush="#FFF0D49A">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Open in Adobe Reader" Click="Adobe_Click" x:Name="XfaAdobeButton" Margin="8,0,0,0" />
+                        <TextBlock Foreground="#FF5C3D00" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Text="This is a dynamic XFA form. ReaderDeck shows and fills its static version; some fields or pages may only work in Adobe Reader." />
+                    </DockPanel>
+                </Border>
+
+                <Grid>
+                    <local:DocumentView x:Name="View" />
+
+                    <!-- welcome -->
+                    <Grid x:Name="WelcomePanel" Background="{DynamicResource CanvasBackground}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460">
+                            <Image Source="pack://application:,,,/Assets/ReaderDeck.png" Width="96" Height="96" />
+                            <TextBlock Text="ReaderDeck" FontSize="26" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,4" />
+                            <TextBlock Text="Open a PDF, or drop one here." HorizontalAlignment="Center" Opacity="0.7" />
+                            <Button Content="Open a PDF…" Click="Open_Click" HorizontalAlignment="Center" Padding="22,8" Margin="0,18,0,0" />
+                            <TextBlock x:Name="RecentHeader" Text="Recent" FontWeight="SemiBold" Margin="0,26,0,6" />
+                            <ItemsControl x:Name="RecentList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button HorizontalContentAlignment="Left" Margin="0,2" Padding="10,6" Click="RecentItem_Click" ToolTip="{Binding}">
+                                            <TextBlock Text="{Binding Converter={x:Static local:FileNameConverter.Instance}}" TextTrimming="CharacterEllipsis" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- loading / password / unsupported / failed -->
+                    <Grid x:Name="MessagePanel" Background="{DynamicResource CanvasBackground}" Visibility="Collapsed">
+                        <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28" CornerRadius="8" MaxWidth="520"
+                                Background="{DynamicResource CardBackground}">
+                            <StackPanel>
+                                <TextBlock x:Name="MessageIcon" Style="{StaticResource IconText}" FontSize="36" Text="&#xE72E;" Margin="0,0,0,12" />
+                                <TextBlock x:Name="MessageTitle" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock x:Name="MessageBody" Margin="0,8,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Opacity="0.8" />
+                                <StackPanel x:Name="PasswordPanel" Margin="0,16,0,0" HorizontalAlignment="Center" Orientation="Horizontal">
+                                    <PasswordBox x:Name="PasswordInput" Width="220" KeyDown="PasswordInput_KeyDown" VerticalContentAlignment="Center" />
+                                    <Button Content="Open" Margin="8,0,0,0" Padding="16,5" Click="PasswordOpen_Click" />
+                                </StackPanel>
+                                <Button x:Name="MessageAdobeButton" Content="Open in Adobe Reader" Margin="0,16,0,0" HorizontalAlignment="Center"
+                                        Padding="16,6" Click="Adobe_Click" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

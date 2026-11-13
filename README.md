@@ -7,6 +7,7 @@ Minimal native PDF reader on PDFium. See [SPEC.md](SPEC.md) for scope and
 macos/      Swift package: PDFium engine (ReaderDeckEngine), headless PoC (readerdeck-poc), the app (ReaderDeck)
 android/    Gradle project: :engine (Kotlin + JNI over PDFium), :app (viewer)
 linux/      Cargo workspace: engine (Rust over PDFium), poc (readerdeck-poc), app (GTK 4 + libadwaita)
+windows/    .NET solution: ReaderDeck.Engine (C# P/Invoke over PDFium), readerdeck-poc, the WPF app, the MSI
 tools/      corpus generation and verification scripts (Python venv, gitignored)
 testpdfs/   generated/ (recreated by script, gitignored) and manual/ (files you supply)
 ```
@@ -16,6 +17,10 @@ Common first step (both platforms use the generated corpus):
 ```sh
 tools/make_corpus.sh               # creates tools/.venv and generates testpdfs/generated/
 ```
+
+On Windows: `powershell -ExecutionPolicy Bypass -File tools\make_corpus.ps1` (same
+generator; uses pikepdf when the qpdf CLI is absent, and YaHei + Malgun Gothic
+for the CJK file since Windows has no Arial Unicode).
 
 Host tools: `brew install qpdf poppler mupdf-tools openssl` (Fedora: `sudo dnf
 install qpdf poppler-utils mupdf openssl wqy-zenhei-fonts`), `python3`, and `gh`
@@ -163,15 +168,81 @@ flatpak build-bundle ~/.local/share/flatpak/repo readerdeck.flatpak local.reader
 
 ## Windows
 
-Not started: this Mac has no .NET SDK / Windows SDK (WinUI 3 cannot be
-built here). See PHASE1_REPORT.md for what to run on a Windows machine.
+WPF on .NET 10 (LTS), published **self-contained**: the .NET runtime and PDFium
+(V8 build) ship inside the app, so the target PC needs nothing installed (no
+.NET, no Visual C++ redistributable). Windows 10 and 11, x64.
+
+Build machine: the .NET SDK 10 or newer (built with 11.0.100), Python 3 and
+Git for Windows (for `openssl`). WiX and the .NET runtime packs come from NuGet.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\scripts\fetch-pdfium.ps1     # PDFium win-x64, plain + V8 (same tag)
+powershell -ExecutionPolicy Bypass -File tools\make_corpus.ps1                # test corpus
+powershell -ExecutionPolicy Bypass -File windows\scripts\run-poc.ps1          # Q1-Q4 + Phase 1 checks, both variants + host verification
+powershell -ExecutionPolicy Bypass -File windows\scripts\build-installer.ps1  # deliverables in windows\dist\
+```
+
+| Project | What it is |
+|---|---|
+| `windows/src/ReaderDeck.Engine` | The engine: same API as `PdfEngine.kt`, P/Invoke instead of JNI, one PDFium thread (`PdfiumThread`) |
+| `windows/src/ReaderDeck.Poc` | `readerdeck-poc [all\|open\|q1\|q2\|q3\|q4\|variant\|p1] [--variant v8\|plain]`; outputs in `windows/.poc-out/<variant>/`, verified by `tools/verify_windows.py` (libqpdf via pikepdf, pyHanko) |
+| `windows/src/ReaderDeck.App` | The app (`ReaderDeck.exe`) |
+| `windows/installer` | WiX v5 MSI (pinned below v6, which adds a maintenance-fee EULA) |
+
+### Deliverables (`windows\dist\`)
+
+- `ReaderDeck-<version>-x64.msi`: installs to Program Files\ReaderDeck (UAC
+  prompt), adds Start menu and desktop shortcuts, and registers ReaderDeck under
+  "Open with" and Settings > Apps > Default apps without changing the current
+  default PDF app. Upgrades replace older versions; uninstall from Settings > Apps.
+- `ReaderDeck-<version>-win-x64-portable.zip`: unzip anywhere and run
+  `ReaderDeck.exe` (no install, no registry).
+- `ReaderDeck\`: the unzipped app folder.
+
+To make ReaderDeck the default PDF app: Settings > Apps > Default apps >
+ReaderDeck > .pdf.
+
+Per-user data lives in `%APPDATA%\ReaderDeck` (settings, recent files,
+remembered page and zoom, saved signatures as PNG, `error.log`).
+
+### Developer aid: scripted UI runs
+
+`ReaderDeck.exe file.pdf --snapshot out.png [--zoom 1.5] [--page 3] [--search text] [--script "..."]`
+opens the file, runs the script through the real input handlers, writes
+`out.png` (screen capture), `out.png.txt` (state) and `out.png.script.txt`
+(per step), then exits without saving. Script steps (page points from the top
+left of the page as shown): `click:P,X,Y`, `drag:P,X1,Y1,X2,Y2`, `type:TEXT`,
+`key:Tab`, `tool:Ink`, `sig:Name` (temporary typed signature), `page:N`,
+`zoom:Z`, `rotate:P`, `delpage:P`, `printxps:PATH`, `save:PATH`, `wait:MS`.
+Use copies of the corpus files.
 
 ## Updating PDFium
 
-Edit `macos/PDFIUM_VERSION`, `android/PDFIUM_VERSION` and `linux/PDFIUM_VERSION`,
-delete the lines in the matching `PDFIUM_SHA256`, run the fetch scripts with
-`FORCE=1` (they re-verify the attestation and record new sums), update the URL
-and sha256 in `linux/flatpak/local.readerdeck.ReaderDeck.yml`, then rerun all PoCs.
+Edit `macos/PDFIUM_VERSION`, `android/PDFIUM_VERSION`, `linux/PDFIUM_VERSION`
+and `windows/PDFIUM_VERSION`, delete the lines in the matching `PDFIUM_SHA256`,
+run the fetch scripts with `FORCE=1` (they re-verify the attestation and record
+new sums; on Windows `$env:FORCE='1'`), update the URL and sha256 in
+`linux/flatpak/local.readerdeck.ReaderDeck.yml`, then rerun all PoCs.
+
+## App icon
+
+One design for every platform: a deck of pages with a red bookmark ribbon.
+`tools/make_icons.py` draws it from a single set of shapes and writes every
+format. Rerun it after changing the design and commit the outputs:
+
+```sh
+tools/.venv/bin/python -I tools/make_icons.py          # Windows: tools\.venv\Scripts\python.exe
+```
+
+| Output | Used by |
+|---|---|
+| `assets/icon/readerdeck.svg`, `readerdeck-plate.svg`, `*-1024.png` | masters (shape only / on a rounded plate) |
+| `windows/src/ReaderDeck.App/Assets/ReaderDeck.ico` / `.png` | exe, taskbar, window, installer, "Open with" |
+| `macos/Resources/ReaderDeck.icns` | `ReaderDeck.app` (`make-app.sh`, `CFBundleIconFile`) |
+| `android/app/src/main/res/mipmap-*` + `drawable/ic_launcher_background.xml` | adaptive launcher icon (incl. themed monochrome) |
+| `linux/app/data/icons/local.readerdeck.ReaderDeck.svg` | GTK app, `.desktop`, Flatpak |
+
+Sizes of 32 px and below use a simplified drawing so the taskbar icon stays readable.
 
 ## Regenerating the corpus
 
