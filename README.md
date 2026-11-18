@@ -157,6 +157,22 @@ glibc, GTK 4.14 and libadwaita 1.5. Runs on Ubuntu 24.04 and newer (and
 derivatives such as Mint 22 and Pop!_OS 24.04); not on 22.04, which has no
 GTK 4.14 / libadwaita 1.5. Installs to `/usr/bin` and `/usr/lib/readerdeck`.
 
+### Fedora RPM (x86_64, built on the Mac)
+
+```sh
+fbuild ~/ReaderDeck linux/scripts/build-rpm.sh   # -> linux/dist/readerdeck-<version>-<commits>.fc45.x86_64.rpm
+sudo dnf install ./readerdeck-1.0.0-*.fc45.x86_64.rpm
+```
+
+Builds in the `fedora-builder:45` linux/amd64 container on the Mac (`fbuild` from the private
+`hardbouw/buildhost` repo; the RPM is also copied to `~/Builds/readerdeck/`), from
+`linux/packaging/rpm/readerdeck.spec`. Same layout as the .deb: `/usr/bin/readerdeck`, the pinned
+V8 PDFium in `/usr/lib/readerdeck/libpdfium.so` (rpath `$ORIGIN/../lib/readerdeck`), the desktop
+entry, icon, metainfo and PDFium's licences. Run `linux/scripts/fetch-pdfium.sh` on the Mac first
+so `gh` checks PDFium's attestation as well as its SHA-256 (the container has no `gh`).
+`readerdeck --version` prints the version without opening a window. The release number is the
+commit count, so a newer build upgrades the installed one.
+
 ### Flatpak (other distros)
 
 ```sh

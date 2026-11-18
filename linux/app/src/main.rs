@@ -1,5 +1,6 @@
 //! ReaderDeck for Linux: GTK 4 + libadwaita viewer on the shared PDFium
-//! engine. One window per document; `readerdeck file.pdf …` opens each file.
+//! engine. One window per document; `readerdeck file.pdf …` opens each file;
+//! `readerdeck --version` prints the version without opening a window.
 
 mod document;
 mod print;
@@ -30,6 +31,10 @@ pub fn open_paths(app: &adw::Application, paths: Vec<PathBuf>, prefer: Option<Rc
 }
 
 fn main() -> glib::ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("readerdeck {}", env!("CARGO_PKG_VERSION"));
+        return glib::ExitCode::SUCCESS;
+    }
     gio::resources_register_include!("readerdeck.gresource").expect("resources");
     let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::NON_UNIQUE).build();
     app.connect_startup(|app| {
