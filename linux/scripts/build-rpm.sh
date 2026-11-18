@@ -34,7 +34,8 @@ if readelf -d "$BIN" | grep -E 'R[UN]*PATH' | grep -q ThirdParty; then die "read
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "bad workspace version '$VERSION'"
-RELEASE=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+# The commit count, so newer builds upgrade; never guess one (a worktree's .git points outside /src).
+RELEASE=$(git rev-list --count HEAD 2>/dev/null) || die "no git history here; build from a clone or the main checkout"
 ID=local.readerdeck.ReaderDeck
 DATA=app/data
 
