@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.PointF
 import android.graphics.RectF
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
@@ -100,7 +101,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
         }
         uri = u
         viewers += WeakReference(this)
-        title = Recents.displayName(this, u)
+        showName(Recents.displayName(this, u))
         scope.launch { load(u, null) }
     }
 
@@ -587,7 +588,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
         val u = data?.data ?: return
         if (resultCode != RESULT_OK) return
         when (requestCode) {
-            REQ_SAVE_AS -> save(u) { uri = u; title = Recents.displayName(this, u); Recents.add(this, u) }
+            REQ_SAVE_AS -> save(u) { uri = u; showName(Recents.displayName(this, u)); Recents.add(this, u) }
             REQ_INSERT -> structural {
                 val src = withContext(Dispatchers.IO) { contentResolver.openInputStream(u)!!.use { it.readBytes() } }
                 engine.importPages(src, at = pendingInsertAt)
@@ -625,6 +626,15 @@ class ViewerActivity : Activity(), PdfView.Listener {
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    /** Title bar and the document's card in Recents (each document has its own task). */
+    private fun showName(name: String) {
+        title = name
+        setTaskDescription(
+            if (Build.VERSION.SDK_INT >= 33) ActivityManager.TaskDescription.Builder().setLabel(name).build()
+            else @Suppress("DEPRECATION") ActivityManager.TaskDescription(name)
+        )
+    }
 
     companion object {
         /** Open viewers (main thread only), so a document is never open in two. */

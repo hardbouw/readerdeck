@@ -306,7 +306,7 @@ impl Sidebar {
     }
 }
 
-/// Page tools for one page; the actions live on the window (win.page-*).
+/// Page tools for one page; the actions live on the tab (win.page-*).
 fn page_menu(parent: &gtk::Box, page: i32, x: f64, y: f64) {
     let menu = gio::Menu::new();
     let item = |label: &str, action: &str| {

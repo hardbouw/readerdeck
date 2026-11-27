@@ -1,13 +1,15 @@
 //! ReaderDeck for Linux: GTK 4 + libadwaita viewer on the shared PDFium
-//! engine. One window per document, never two for the same file;
-//! `readerdeck file.pdf …` opens each file (in the running ReaderDeck, if
-//! any); `readerdeck --version` prints the version without opening a window.
+//! engine. Documents open as tabs (drag one out, or right-click it, for a
+//! window of its own), never two for the same file; `readerdeck file.pdf …`
+//! opens each file (in the running ReaderDeck, if any); `readerdeck
+//! --version` prints the version without opening a window.
 
 mod document;
 mod print;
 mod sidebar;
 mod signatures;
 mod state;
+mod tab;
 mod view;
 mod window;
 
@@ -17,23 +19,29 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
-use window::DocWindow;
+use tab::DocTab;
+use window::TabWindow;
 
 pub const APP_ID: &str = "local.readerdeck.ReaderDeck";
 
-/// Opens files: the first in `prefer` (or an empty window), the rest in new
-/// windows. A file that is already open is not opened again; its window
-/// comes to the front instead.
-pub fn open_paths(app: &adw::Application, paths: Vec<PathBuf>, prefer: Option<Rc<DocWindow>>) {
-    let mut prefer = prefer.filter(|w| !w.has_document()).or_else(window::empty_window);
+/// Opens files as tabs: the first in `prefer` (or an empty tab of its
+/// window), the rest in new tabs of that window, else of the window last in
+/// front, else of a new window. A file that is already open is not opened
+/// again; its tab comes to the front instead.
+pub fn open_paths(app: &adw::Application, paths: Vec<PathBuf>, prefer: Option<Rc<DocTab>>) {
+    let mut host = prefer.as_ref().and_then(|t| t.host()).or_else(|| window::active(app));
+    let mut target = prefer.filter(|t| !t.has_document()).or_else(|| host.as_ref().and_then(|h| h.empty_tab()));
     for p in paths {
-        if let Some(w) = window::showing(&p) {
-            w.present();
+        if let Some(t) = tab::showing(&p) {
+            t.present();
             continue;
         }
-        let w = prefer.take().unwrap_or_else(|| DocWindow::new(app));
-        w.present();
-        w.open_path(p);
+        let t = match target.take() {
+            Some(t) => t,
+            None => host.get_or_insert_with(|| TabWindow::new(app)).add_tab(),
+        };
+        t.present();
+        t.open_path(p);
     }
 }
 
@@ -61,7 +69,9 @@ fn main() -> glib::ExitCode {
         gtk::Window::set_default_icon_name(APP_ID);
         let new_window = gio::SimpleAction::new("new-window", None);
         let a = app.clone();
-        new_window.connect_activate(move |_, _| DocWindow::new(&a).present());
+        new_window.connect_activate(move |_, _| {
+            TabWindow::open_new(&a);
+        });
         app.add_action(&new_window);
         let about = gio::SimpleAction::new("about", None);
         let a = app.clone();
@@ -95,15 +105,21 @@ fn main() -> glib::ExitCode {
             ("win.rotate-page", &["<Control>r"]),
             ("win.properties", &["<Alt>Return"]),
             ("win.close", &["<Control>w"]),
+            ("win.new-tab", &["<Control>t"]),
             ("app.new-window", &["<Control>n"]),
         ] {
             app.set_accels_for_action(action, keys);
         }
     });
-    // Launched without files (first or a later launch): an empty window.
-    app.connect_activate(|app| match window::empty_window() {
-        Some(w) => w.present(),
-        None => DocWindow::new(app).present(),
+    // Launched without files (first or a later launch): an empty tab.
+    app.connect_activate(|app| {
+        if let Some(t) = tab::empty_tab() {
+            t.present();
+        } else if let Some(h) = window::active(app) {
+            h.add_tab().present();
+        } else {
+            TabWindow::open_new(app);
+        }
     });
     app.connect_open(|app, files, _| {
         let paths = files.iter().filter_map(|f| f.path()).collect();

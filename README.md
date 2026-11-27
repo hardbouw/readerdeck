@@ -61,6 +61,10 @@ The bundle is self-contained (`libpdfium.dylib` in `Contents/Frameworks`,
 rpath `@executable_path/../Frameworks`) and registers as an alternate PDF
 viewer. Copy it to `/Applications` if you like; no notarisation.
 
+Documents open as tabs of one window, whatever the system's "Prefer tabs"
+setting. Drag a tab out of the tab bar, or right-click it and choose Move Tab to
+New Window, for a window of its own; Window > Merge All Windows brings them back.
+
 All four apps open a file only once: opening a file that is already open (from
 Finder/Explorer/Files, the Open dialog, Recent or a drop) brings its window, tab
 or viewer to the front. The desktop apps compare the file itself, so a hard
@@ -87,6 +91,9 @@ scripts/run-poc.sh plain
 runs it with `am instrument`, pulls `poc/` outputs to `android/.poc-out/<variant>/`
 and verifies them on the host with qpdf, poppler, mupdf and pyHanko
 (`tools/verify_android.py`).
+
+Each open document is its own task (its own card in Recents, named after the
+file); opening one that is already open brings its task to the front.
 
 A headless emulator for the tests:
 
@@ -130,6 +137,11 @@ linux/scripts/install.sh plain      # same with plain PDFium (no form JavaScript
 linux/scripts/install.sh --uninstall
 xdg-mime default local.readerdeck.ReaderDeck.desktop application/pdf   # optional: default PDF viewer
 ```
+
+Documents open as tabs (Ctrl+T new tab, Ctrl+N new window, Ctrl+W closes a
+tab). Drag a tab to another window, or out of its window for a new one, or
+right-click it: Move to New Window, Close Other Tabs, Close. The tab bar shows
+once a window has two tabs.
 
 During development: `cd linux && PDFIUM_VARIANT=v8 cargo run -p readerdeck --target-dir target-v8 -- file.pdf`.
 ReaderDeck runs once per session (D-Bus `local.readerdeck.ReaderDeck`): a later

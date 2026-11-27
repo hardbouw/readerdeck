@@ -255,6 +255,13 @@ struct WindowAccessor: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             let w = window
+            // Documents open as tabs of one window, whatever the system's "Prefer
+            // tabs" setting. A tab can be dragged out, or moved to a new window
+            // from its context menu or the Window menu (AppKit provides both).
+            if let w, w.tabbingMode != .preferred {
+                w.tabbingIdentifier = "ReaderDeck"
+                w.tabbingMode = .preferred
+            }
             DispatchQueue.main.async { [weak self] in self?.onWindow?(w) }
         }
     }

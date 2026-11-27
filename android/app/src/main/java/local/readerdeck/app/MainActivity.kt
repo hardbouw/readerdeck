@@ -58,7 +58,11 @@ class MainActivity : Activity() {
         openDoc(uri)
     }
 
-    private fun openDoc(uri: Uri) = startActivity(Intent(this, ViewerActivity::class.java).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+    // No URI grant flags: the viewer is this app, which holds whatever access it
+    // has. Granting a URI the app has lost access to (a recent file first opened
+    // from another app, whose grant was temporary) threw SecurityException; now
+    // the viewer says it cannot read the file.
+    private fun openDoc(uri: Uri) = startActivity(Intent(this, ViewerActivity::class.java).setData(uri))
 }
 
 /** Recent documents and remembered page/zoom, in SharedPreferences. */

@@ -16,7 +16,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".ViewerActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout">
+        <!-- one task per document: opening a document that is already open brings its task to the front -->
+        <activity android:name=".ViewerActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout"
+            android:documentLaunchMode="intoExisting" android:autoRemoveFromRecents="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
