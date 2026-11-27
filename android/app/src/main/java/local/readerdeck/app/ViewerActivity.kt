@@ -1,6 +1,7 @@
 package local.readerdeck.app
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -29,6 +30,7 @@ import android.widget.SearchView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -89,8 +91,15 @@ class ViewerActivity : Activity(), PdfView.Listener {
             addView(status, LinearLayout.LayoutParams(-1, -2))
         })
         updateHint()
-        uri = intent.data
-        val u = uri ?: run { finish(); return }
+        val u = intent.data ?: run { finish(); return }
+        // A document that is already open is not opened twice: its viewer comes to the front.
+        viewers.mapNotNull { it.get() }.firstOrNull { it.uri == u && !it.isFinishing }?.let { other ->
+            getSystemService(ActivityManager::class.java).moveTaskToFront(other.taskId, 0)
+            finish()
+            return
+        }
+        uri = u
+        viewers += WeakReference(this)
         title = Recents.displayName(this, u)
         scope.launch { load(u, null) }
     }
@@ -102,6 +111,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
 
     override fun onDestroy() {
         super.onDestroy()
+        viewers.removeAll { it.get().let { a -> a == null || a === this } }
         Recents.rememberPosition(this, uri, view.currentPage(), view.zoom)
         val e = engine
         scope.launch { e.close() }.invokeOnCompletion { scope.cancel() }
@@ -617,6 +627,8 @@ class ViewerActivity : Activity(), PdfView.Listener {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     companion object {
+        /** Open viewers (main thread only), so a document is never open in two. */
+        private val viewers = mutableListOf<WeakReference<ViewerActivity>>()
         const val ADOBE = "com.adobe.reader"
         const val REQ_SAVE_AS = 10
         const val REQ_INSERT = 11

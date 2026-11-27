@@ -98,9 +98,17 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- opening
 
-    /// <summary>Opens a file in this window when it is empty, otherwise in a new window.</summary>
+    /// <summary>
+    /// Opens a file in this window when it is empty, otherwise in a new window.
+    /// A file that is already open is not opened twice: its window comes to the front.
+    /// </summary>
     public async void OpenFile(string path, bool newWindowIfBusy = true)
     {
+        if (Showing(path) is { } open)
+        {
+            open.BringToFront();
+            return;
+        }
         if (_model.State != LoadState.Empty && newWindowIfBusy)
         {
             var w = new MainWindow();
@@ -111,6 +119,22 @@ public partial class MainWindow : Window
         await _model.OpenAsync(path);
         if (_model.State == LoadState.Ready) View.Focus();
         else if (_model.State == LoadState.NeedsPassword) PasswordInput.Focus();
+    }
+
+    /// <summary>The window that has this file open (or is opening it), if any.</summary>
+    internal static MainWindow? Showing(string path) =>
+        Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w._model.FilePath is { } p && FileIdentity.Same(p, path));
+
+    /// <summary>An open window without a document, if any.</summary>
+    internal static MainWindow? Empty() =>
+        Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w._model.State == LoadState.Empty);
+
+    /// <summary>Shows this window in front (restored if minimised).</summary>
+    internal void BringToFront()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
+        Activate();
     }
 
     private void Open_Click(object sender, RoutedEventArgs e)

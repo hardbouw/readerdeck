@@ -56,7 +56,39 @@ final class AppState {
     /// has registered SwiftUI's openWindow action.
     func open(_ urls: [URL]) {
         guard let action = openWindowAction else { pending += urls; return }
-        for u in urls { action(value: u) }
+        for u in urls { open(u, with: action) }
+    }
+
+    /// Every open request goes through here: a file that is already open in
+    /// a window (or tab) is not opened again; that window comes to the front.
+    /// SwiftUI only merges identical URLs, so this compares the file itself
+    /// (a hard link, symlink or other spelling of an open file counts too).
+    func open(_ url: URL, with action: OpenWindowAction) {
+        guard let w = window(showing: url) else { action(value: url); return }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.tabGroup?.selectedWindow = w
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        // The empty window SwiftUI makes for a Finder "open" event would stay.
+        documentAppeared()
+    }
+
+    private func window(showing url: URL) -> NSWindow? {
+        CloseGuard.registry.values.first { g in
+            guard g.window != nil, let open = g.model?.url else { return false }
+            return Self.sameFile(open, url)
+        }?.window
+    }
+
+    nonisolated static func sameFile(_ a: URL, _ b: URL) -> Bool {
+        if a.standardizedFileURL.resolvingSymlinksInPath().path == b.standardizedFileURL.resolvingSymlinksInPath().path { return true }
+        func fileID(_ u: URL) -> (NSCopying & NSSecureCoding & NSObjectProtocol)? {
+            var u = u
+            u.removeAllCachedResourceValues()  // a save replaces the file
+            return (try? u.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier
+        }
+        guard let ia = fileID(a), let ib = fileID(b) else { return false }
+        return ia.isEqual(ib)
     }
 
     func registerOpener(_ action: OpenWindowAction) {
@@ -98,7 +130,7 @@ final class AppState {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.pdf]
         panel.allowsMultipleSelection = true
-        if panel.runModal() == .OK { for u in panel.urls { openWindow(value: u) } }
+        if panel.runModal() == .OK { for u in panel.urls { shared.open(u, with: openWindow) } }
     }
 
     struct WeakModel { weak var model: DocumentModel? }
@@ -145,7 +177,7 @@ struct AppCommands: Commands {
             Button("Open…") { AppState.openPanel(openWindow) }.keyboardShortcut("o")
             Menu("Open Recent") {
                 ForEach(NSDocumentController.shared.recentDocumentURLs, id: \.self) { u in
-                    Button(u.lastPathComponent) { openWindow(value: u) }
+                    Button(u.lastPathComponent) { AppState.shared.open(u, with: openWindow) }
                 }
                 Divider()
                 Button("Clear Menu") { NSDocumentController.shared.clearRecentDocuments(nil) }

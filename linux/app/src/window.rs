@@ -46,6 +46,8 @@ pub struct DocWindow {
     signature_box: gtk::Box,
     signatures: RefCell<Vec<Rc<Signature>>>,
     close_confirmed: Cell<bool>,
+    /// The file being opened (password prompt included) until it is open.
+    opening: RefCell<Option<PathBuf>>,
 }
 
 thread_local! {
@@ -55,7 +57,21 @@ thread_local! {
 
 /// An open window without a document, if any (files open there first).
 pub fn empty_window() -> Option<Rc<DocWindow>> {
-    WINDOWS.with_borrow(|w| w.iter().find(|d| !d.doc.is_open()).cloned())
+    WINDOWS.with_borrow(|w| w.iter().find(|d| !d.has_document()).cloned())
+}
+
+/// The window that has `path` open (or is opening it), if any. Compared by
+/// file, so a symlink, hard link or other spelling of an open file matches.
+pub fn showing(path: &Path) -> Option<Rc<DocWindow>> {
+    WINDOWS.with_borrow(|w| w.iter().find(|d| d.file().is_some_and(|f| same_file(&f, path))).cloned())
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(x), Ok(y)) => x.dev() == y.dev() && x.ino() == y.ino(),
+        _ => a == b,
+    }
 }
 
 impl DocWindow {
@@ -85,6 +101,7 @@ impl DocWindow {
             signature_box: gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build(),
             signatures: RefCell::new(Vec::new()),
             close_confirmed: Cell::new(false),
+            opening: RefCell::new(None),
         });
         w.build_ui();
         w.add_actions();
@@ -539,11 +556,17 @@ impl DocWindow {
     }
 
     pub fn has_document(&self) -> bool {
-        self.doc.is_open()
+        self.file().is_some()
+    }
+
+    /// The file this window shows, or is opening.
+    fn file(&self) -> Option<PathBuf> {
+        self.doc.path.borrow().clone().or_else(|| self.opening.borrow().clone())
     }
 
     /// Opens `path` in this window (password prompt and errors included).
     pub fn open_path(self: &Rc<Self>, path: PathBuf) {
+        *self.opening.borrow_mut() = Some(path.clone());
         if std::env::var_os("READERDECK_SNAPSHOT_EARLY").is_some() {
             // dev hook: capture dialogs shown while opening (password, errors)
             let weak = Rc::downgrade(self);
@@ -591,6 +614,7 @@ impl DocWindow {
                 }
             }
         }
+        self.opening.take();
         gtk::RecentManager::default().add_item(&gio::File::for_path(&path).uri());
         self.content.set_visible_child_name("doc");
         self.banner.set_revealed(self.doc.signed.get());
@@ -706,7 +730,9 @@ impl DocWindow {
         }
     }
 
+    /// After a failed or cancelled open.
     fn close_if_empty(&self) {
+        self.opening.take();
         if !self.doc.is_open() && WINDOWS.with_borrow(|w| w.len()) > 1 {
             self.window.destroy();
         }

@@ -225,7 +225,7 @@ struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Recent").font(.headline).padding(.top, 12)
                     ForEach(Array(recents), id: \.self) { u in
-                        Button { openWindow(value: u) } label: {
+                        Button { AppState.shared.open(u, with: openWindow) } label: {
                             Label(u.lastPathComponent, systemImage: "doc.richtext").frame(maxWidth: 320, alignment: .leading)
                         }.buttonStyle(.link)
                     }
@@ -234,7 +234,7 @@ struct WelcomeView: View {
         }
         .frame(minWidth: 500, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity)
         .dropDestination(for: URL.self) { urls, _ in
-            for u in urls where u.pathExtension.lowercased() == "pdf" { openWindow(value: u) }
+            for u in urls where u.pathExtension.lowercased() == "pdf" { AppState.shared.open(u, with: openWindow) }
             return true
         }
     }
@@ -284,9 +284,25 @@ final class CloseGuard: NSObject {
         w.standardWindowButton(.closeButton)?.target = self
         w.standardWindowButton(.closeButton)?.action = #selector(closeClicked)
         CloseGuard.registry[ObjectIdentifier(w)] = self
+        // Forget the window however it closes (a tab's own close button
+        // skips ours), so AppState never brings a closed window back.
+        let id = ObjectIdentifier(w)
+        if let o = closeObserver { NotificationCenter.default.removeObserver(o) }
+        closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.forget(id) }
+        }
     }
 
+    /// Open windows (document and welcome), for close prompts and for
+    /// AppState's "is this file already open" check.
     static var registry: [ObjectIdentifier: CloseGuard] = [:]
+    private var closeObserver: NSObjectProtocol?
+
+    private func forget(_ id: ObjectIdentifier) {
+        CloseGuard.registry[id] = nil
+        if let o = closeObserver { NotificationCenter.default.removeObserver(o) }
+        closeObserver = nil
+    }
 
     @objc func closeClicked() { requestClose() }
 

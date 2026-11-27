@@ -61,6 +61,12 @@ The bundle is self-contained (`libpdfium.dylib` in `Contents/Frameworks`,
 rpath `@executable_path/../Frameworks`) and registers as an alternate PDF
 viewer. Copy it to `/Applications` if you like; no notarisation.
 
+All four apps open a file only once: opening a file that is already open (from
+Finder/Explorer/Files, the Open dialog, Recent or a drop) brings its window, tab
+or viewer to the front. The desktop apps compare the file itself, so a hard
+link, symlink or other spelling of its path counts; Android compares the
+document URI.
+
 ## Android
 
 Requires the Android SDK with NDK 30.0.16248370 (Android Studio → SDK
@@ -126,6 +132,9 @@ xdg-mime default local.readerdeck.ReaderDeck.desktop application/pdf   # optiona
 ```
 
 During development: `cd linux && PDFIUM_VARIANT=v8 cargo run -p readerdeck --target-dir target-v8 -- file.pdf`.
+ReaderDeck runs once per session (D-Bus `local.readerdeck.ReaderDeck`): a later
+`readerdeck file.pdf` hands the file to the running one and exits, so quit an
+installed ReaderDeck before trying a dev build (snapshot runs below stay separate).
 Saved signatures live in `~/.local/share/readerdeck/signatures/`, last page and
 zoom per file in `~/.local/state/readerdeck/positions.json`.
 
@@ -220,6 +229,10 @@ ReaderDeck > .pdf.
 
 Per-user data lives in `%APPDATA%\ReaderDeck` (settings, recent files,
 remembered page and zoom, saved signatures as PNG, `error.log`).
+
+ReaderDeck runs once per session: a later launch (double-clicking another PDF)
+sends its files to the running ReaderDeck over a named pipe and exits
+(`SingleInstance.cs`); `--snapshot` runs stay separate.
 
 ### Developer aid: scripted UI runs
 

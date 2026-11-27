@@ -1,6 +1,7 @@
 //! ReaderDeck for Linux: GTK 4 + libadwaita viewer on the shared PDFium
-//! engine. One window per document; `readerdeck file.pdf …` opens each file;
-//! `readerdeck --version` prints the version without opening a window.
+//! engine. One window per document, never two for the same file;
+//! `readerdeck file.pdf …` opens each file (in the running ReaderDeck, if
+//! any); `readerdeck --version` prints the version without opening a window.
 
 mod document;
 mod print;
@@ -20,10 +21,16 @@ use window::DocWindow;
 
 pub const APP_ID: &str = "local.readerdeck.ReaderDeck";
 
-/// Opens files: the first in `prefer` (or an empty window), the rest in new windows.
+/// Opens files: the first in `prefer` (or an empty window), the rest in new
+/// windows. A file that is already open is not opened again; its window
+/// comes to the front instead.
 pub fn open_paths(app: &adw::Application, paths: Vec<PathBuf>, prefer: Option<Rc<DocWindow>>) {
     let mut prefer = prefer.filter(|w| !w.has_document()).or_else(window::empty_window);
     for p in paths {
+        if let Some(w) = window::showing(&p) {
+            w.present();
+            continue;
+        }
         let w = prefer.take().unwrap_or_else(|| DocWindow::new(app));
         w.present();
         w.open_path(p);
@@ -36,7 +43,14 @@ fn main() -> glib::ExitCode {
         return glib::ExitCode::SUCCESS;
     }
     gio::resources_register_include!("readerdeck.gresource").expect("resources");
-    let app = adw::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::NON_UNIQUE).build();
+    // One ReaderDeck per user session: a second launch hands its files to the
+    // running one over D-Bus, which can then see that a file is already open.
+    // Dev snapshot runs (README) stay separate processes.
+    let mut flags = gio::ApplicationFlags::HANDLES_OPEN;
+    if std::env::var_os("READERDECK_SNAPSHOT").is_some() || std::env::var_os("READERDECK_SNAPSHOT_EARLY").is_some() {
+        flags |= gio::ApplicationFlags::NON_UNIQUE;
+    }
+    let app = adw::Application::builder().application_id(APP_ID).flags(flags).build();
     app.connect_startup(|app| {
         if let Some(display) = gdk::Display::default() {
             gtk::IconTheme::for_display(&display).add_resource_path("/local/readerdeck/ReaderDeck/icons");
@@ -86,10 +100,10 @@ fn main() -> glib::ExitCode {
             app.set_accels_for_action(action, keys);
         }
     });
-    app.connect_activate(|app| {
-        if app.active_window().is_none() {
-            DocWindow::new(app).present();
-        }
+    // Launched without files (first or a later launch): an empty window.
+    app.connect_activate(|app| match window::empty_window() {
+        Some(w) => w.present(),
+        None => DocWindow::new(app).present(),
     });
     app.connect_open(|app, files, _| {
         let paths = files.iter().filter_map(|f| f.path()).collect();

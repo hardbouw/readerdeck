@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
+// Application.MainWindow (a property) hides the MainWindow class in member access.
+using DocWindow = ReaderDeck.App.MainWindow;
 
 namespace ReaderDeck.App;
 
@@ -23,15 +25,32 @@ public partial class App : Application
             Snapshot.Run(sw, e.Args, shot);
             return;
         }
-        if (files.Count == 0)
+        // One ReaderDeck per session: a later launch hands its files to the first one and exits.
+        if (SingleInstance.IsFirst()) SingleInstance.Listen(Dispatcher, ShowFiles);
+        else if (SingleInstance.SendToFirst(files))
         {
-            new MainWindow().Show();
+            Shutdown();
+            return;
+        }
+        ShowFiles([.. files]);
+    }
+
+    /// <summary>
+    /// Files from the command line or a later launch, each in an empty or new window.
+    /// A file that is already open is not opened twice: its window comes to the front.
+    /// No files: an empty window.
+    /// </summary>
+    private static void ShowFiles(string[] files)
+    {
+        if (files.Length == 0)
+        {
+            (DocWindow.Empty() ?? new DocWindow()).BringToFront();
             return;
         }
         foreach (var f in files)
         {
-            var w = new MainWindow();
-            w.Show();
+            var w = DocWindow.Showing(f) ?? DocWindow.Empty() ?? new DocWindow();
+            w.BringToFront();
             w.OpenFile(f, newWindowIfBusy: false);
         }
     }
