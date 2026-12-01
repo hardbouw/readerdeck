@@ -80,6 +80,13 @@ final class DocumentModel {
     private(set) var title = "ReaderDeck"
 
     var zoom: Double = 1.0
+    /// Automatic zoom (Adobe's default): the canvas fits the page width to the
+    /// window, never wider than the window is tall, and re-fits on resize.
+    /// Any explicit zoom turns it off.
+    var autoZoom = true
+    /// Point that must stay under the cursor across the next zoom change
+    /// (Cmd/Ctrl + wheel); consumed by the canvas.
+    var zoomAnchor: (page: Int, pointInPage: CGPoint, viewPoint: CGPoint)?
     var currentPage = 0
     var tool: Tool = .select
     var isDirty = false
@@ -171,12 +178,14 @@ final class DocumentModel {
 
     // MARK: remembered position (page + zoom per file)
 
-    private static let positionsKey = "ReaderDeck.positions"
+    // v2: zoom 0 = automatic. The v1 key stored 1.0 for every file.
+    private static let positionsKey = "ReaderDeck.positions.v2"
 
     private func restorePosition() {
         guard let url, let all = UserDefaults.standard.dictionary(forKey: Self.positionsKey) as? [String: [Double]],
               let pos = all[url.path], pos.count == 2 else { return }
-        zoom = min(8, max(0.1, pos[1]))
+        // 0 means the file was last shown with automatic zoom
+        if pos[1] > 0 { setZoom(pos[1]) }
         go(to: Int(pos[0]))
     }
 
@@ -184,7 +193,7 @@ final class DocumentModel {
     func rememberPosition() {
         guard let url, state == .ready else { return }
         var all = (UserDefaults.standard.dictionary(forKey: Self.positionsKey) as? [String: [Double]]) ?? [:]
-        all[url.path] = [Double(currentPage), zoom]
+        all[url.path] = [Double(currentPage), autoZoom ? 0 : zoom]
         if all.count > 200 { all.removeValue(forKey: all.keys.first!) }
         UserDefaults.standard.set(all, forKey: Self.positionsKey)
     }
@@ -244,11 +253,16 @@ final class DocumentModel {
         scrollRequestID += 1
     }
 
-    func zoomIn() { zoom = min(8, zoom * 1.25) }
-    func zoomOut() { zoom = max(0.1, zoom / 1.25) }
-    func actualSize() { zoom = 1 }
+    func setZoom(_ z: Double) {
+        autoZoom = false
+        zoom = min(8, max(0.1, z))
+    }
+    func zoomIn() { setZoom(zoom * 1.25) }
+    func zoomOut() { setZoom(zoom / 1.25) }
+    func actualSize() { setZoom(1) }
+    func automaticZoom() { autoZoom = true; fitWidthRequested += 1 }
     var fitWidthRequested = 0
-    func fitWidth() { fitWidthRequested += 1 }
+    func fitWidth() { autoZoom = false; fitWidthRequested += 1 }
 
     // MARK: forms & selection (select tool)
 

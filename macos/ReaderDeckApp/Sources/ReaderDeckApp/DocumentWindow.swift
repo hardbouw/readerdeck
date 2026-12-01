@@ -152,9 +152,10 @@ struct DocumentWindow: View {
         ToolbarItemGroup {
             Button { model.zoomOut() } label: { Image(systemName: "minus.magnifyingglass") }.help("Zoom out")
             Menu("\(Int((model.zoom * 100).rounded()))%") {
+                Button("Automatic") { model.automaticZoom() }
                 Button("Fit width") { model.fitWidth() }
                 Button("Actual size") { model.actualSize() }
-                ForEach([50, 75, 100, 125, 150, 200, 300, 400], id: \.self) { z in Button("\(z)%") { model.zoom = Double(z) / 100 } }
+                ForEach([50, 75, 100, 125, 150, 200, 300, 400], id: \.self) { z in Button("\(z)%") { model.setZoom(Double(z) / 100) } }
             }
             .frame(width: 70)
             Button { model.zoomIn() } label: { Image(systemName: "plus.magnifyingglass") }.help("Zoom in")

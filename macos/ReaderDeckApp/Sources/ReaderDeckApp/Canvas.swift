@@ -26,7 +26,7 @@ struct DocumentCanvas: NSViewRepresentable {
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(pages, selector: #selector(PagesView.visibleAreaChanged),
                                                name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        NotificationCenter.default.addObserver(pages, selector: #selector(PagesView.visibleAreaChanged),
+        NotificationCenter.default.addObserver(pages, selector: #selector(PagesView.containerResized),
                                                name: NSView.frameDidChangeNotification, object: scroll)
         context.coordinator.pages = pages
         return scroll
@@ -37,14 +37,24 @@ struct DocumentCanvas: NSViewRepresentable {
         let c = context.coordinator
         if c.fitWidth != fitWidthRequested {
             c.fitWidth = fitWidthRequested
-            let maxW = model.pageSizes.map(\.width).max() ?? 600
-            let avail = scroll.contentSize.width - 2 * PagesView.margin - 16
-            if maxW > 0, avail > 0 { model.zoom = avail / maxW }
+            if let z = pages.fittedZoom(automatic: model.autoZoom) { model.zoom = z }
+        } else if model.autoZoom, c.layout != layoutGeneration, let z = pages.fittedZoom(automatic: true) {
+            model.zoom = z  // first layout of a document, or page sizes changed
         }
-        if c.layout != layoutGeneration || c.zoom != zoom {
+        if c.layout >= 0, c.zoom != model.zoom {
+            // zoom change: keep the point under the cursor (wheel, pinch) or
+            // the middle of the window where it is
+            let viewPoint = model.zoomAnchor?.viewPoint ?? pages.visibleCenter
+            let anchor = model.zoomAnchor.map { ($0.page, $0.pointInPage) } ?? pages.pagePoint(atVisible: viewPoint)
+            model.zoomAnchor = nil
+            c.layout = layoutGeneration
+            c.zoom = model.zoom
+            pages.relayout()
+            if let a = anchor { pages.keep(page: a.0, point: a.1, atVisible: viewPoint) }
+        } else if c.layout != layoutGeneration {
             let anchorPage = pages.firstVisiblePage()
             c.layout = layoutGeneration
-            c.zoom = zoom
+            c.zoom = model.zoom
             pages.relayout()
             if let p = anchorPage { pages.scroll(to: p, rect: nil) }
         }
@@ -108,6 +118,72 @@ final class PagesView: NSView {
         visibleAreaChanged()
     }
 
+    /// Re-centres the pages after the window or sidebar changes size, and
+    /// re-fits them when the zoom is automatic.
+    @objc func containerResized() {
+        if model.autoZoom, let z = fittedZoom(automatic: true), abs(z - model.zoom) > 0.001 {
+            model.zoom = z  // the canvas relayouts on the next update
+        } else if let avail = enclosingScrollView?.contentSize.width, abs(max(avail, contentWidth) - frame.width) > 0.5 {
+            relayout()
+        }
+        visibleAreaChanged()
+    }
+
+    private var contentWidth: CGFloat { (model.pageSizes.map(\.width).max() ?? 0) * model.zoom + 2 * Self.margin }
+
+    /// Fit width; automatic also keeps the page no wider than the window is
+    /// tall, as Adobe Reader's automatic zoom does on a wide window.
+    func fittedZoom(automatic: Bool) -> Double? {
+        guard let scroll = enclosingScrollView, let maxW = model.pageSizes.map(\.width).max(), maxW > 0 else { return nil }
+        var avail = scroll.contentSize.width - 2 * Self.margin - 16
+        if automatic { avail = min(avail, scroll.contentSize.height - 2 * Self.margin) }
+        guard avail > 50 else { return nil }
+        return min(8, max(0.1, avail / maxW))
+    }
+
+    /// Middle of the visible area, in visible-area coordinates.
+    var visibleCenter: CGPoint { CGPoint(x: visibleRect.width / 2, y: visibleRect.height / 2) }
+
+    /// Page and point in it (display points at zoom 1) under a point of the
+    /// visible area; the nearest page when the point is in a gap.
+    func pagePoint(atVisible p: CGPoint) -> (Int, CGPoint)? {
+        let doc = CGPoint(x: visibleRect.minX + p.x, y: visibleRect.minY + p.y)
+        guard let v = pageViews.first(where: { $0.frame.maxY + Self.gap >= doc.y }) ?? pageViews.last else { return nil }
+        let z = model.zoom
+        return (v.index, CGPoint(x: (doc.x - v.frame.minX) / z, y: (doc.y - v.frame.minY) / z))
+    }
+
+    /// Scrolls so that `point` of `page` sits at `p` of the visible area.
+    func keep(page: Int, point: CGPoint, atVisible p: CGPoint) {
+        guard let v = pageViews[safe: page], let scroll = enclosingScrollView else { return }
+        let z = model.zoom
+        let doc = CGPoint(x: v.frame.minX + point.x * z, y: v.frame.minY + point.y * z)
+        let maxX = max(0, frame.width - visibleRect.width), maxY = max(0, frame.height - visibleRect.height)
+        let origin = CGPoint(x: min(maxX, max(0, doc.x - p.x)), y: min(maxY, max(0, doc.y - p.y)))
+        scroll.contentView.scroll(to: origin)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        visibleAreaChanged()
+    }
+
+    /// Zooms by `factor` keeping the document point under the event where it is.
+    private func zoom(by factor: Double, at event: NSEvent) {
+        let local = convert(event.locationInWindow, from: nil)
+        let vp = CGPoint(x: local.x - visibleRect.minX, y: local.y - visibleRect.minY)
+        if let a = pagePoint(atVisible: vp) { model.zoomAnchor = (a.0, a.1, vp) }
+        model.setZoom(model.zoom * factor)
+    }
+
+    /// Cmd or Ctrl + mouse wheel zooms, like Adobe Reader.
+    override func scrollWheel(with event: NSEvent) {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard mods.contains(.command) || mods.contains(.control) else { super.scrollWheel(with: event); return }
+        var d = event.scrollingDeltaY != 0 ? event.scrollingDeltaY : event.scrollingDeltaX
+        if event.isDirectionInvertedFromDevice { d = -d }  // wheel away from you = zoom in
+        guard d != 0 else { return }
+        let factor = event.hasPreciseScrollingDeltas ? pow(1.005, Double(d)) : pow(1.1, Double(max(-5, min(5, d))))
+        zoom(by: factor, at: event)
+    }
+
     func refreshDirtyPages() {
         for v in pageViews {
             if model.consumeDirty(v.index) { v.invalidateRender(all: true) }
@@ -142,7 +218,7 @@ final class PagesView: NSView {
     }
 
     override func magnify(with event: NSEvent) {
-        model.zoom = min(8, max(0.1, model.zoom * (1 + event.magnification)))
+        zoom(by: 1 + event.magnification, at: event)
     }
 
     // MARK: keyboard → focused form field
