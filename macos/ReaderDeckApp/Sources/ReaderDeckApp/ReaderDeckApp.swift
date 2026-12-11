@@ -1,3 +1,4 @@
+import AboutKit
 import AppKit
 import ReaderDeckEngine
 import SwiftUI
@@ -21,6 +22,24 @@ struct ReaderDeckApp: App {
         // Don't resurrect old (possibly empty) windows on relaunch; files
         // reopen at their remembered page instead.
         .restorationBehavior(.disabled)
+
+        // ReaderDeck › About ReaderDeck: the shared About page (AboutKit, synced into
+        // ReaderDeckApp/Sources/AboutKit; ReaderDeck's changelog and licences are in
+        // about-page.json at the repo root).
+        Window("About ReaderDeck", id: AboutWindow.id) {
+            AboutView(version: AboutWindow.version)
+                .frame(minWidth: 380, idealWidth: 460, minHeight: 480, idealHeight: 820)
+        }
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 460, height: 820)
+        .restorationBehavior(.disabled)
+    }
+}
+
+enum AboutWindow {
+    static let id = "about"
+    static var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     }
 }
 
@@ -173,6 +192,9 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About ReaderDeck") { openWindow(id: AboutWindow.id) }
+        }
         CommandGroup(replacing: .newItem) {
             Button("Open…") { AppState.openPanel(openWindow) }.keyboardShortcut("o")
             Menu("Open Recent") {

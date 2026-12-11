@@ -129,7 +129,7 @@ internal static class Snapshot
                 case "insert": m.InsertBlankPage(int.Parse(arg) - 1); break;  // blank page after page P
                 case "about":
                 {
-                    var about = new AboutWindow { Owner = w, Topmost = true };
+                    var about = new HBit.AboutKit.AboutWindow(typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "") { Owner = w, Topmost = true };
                     about.Show();
                     await Task.Delay(900);
                     CaptureScreen(new WindowInteropHelper(about).Handle, arg);

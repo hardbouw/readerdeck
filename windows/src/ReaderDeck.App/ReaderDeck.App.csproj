@@ -21,6 +21,9 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
 
+  <!-- The shared About page (AboutKit), copied into AboutKit\ by aboutkit.py sync. -->
+  <Import Project="AboutKit\AboutKit.props" />
+
   <ItemGroup>
     <ProjectReference Include="..\ReaderDeck.Engine\ReaderDeck.Engine.csproj" />
   </ItemGroup>

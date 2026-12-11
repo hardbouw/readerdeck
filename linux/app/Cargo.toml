@@ -10,6 +10,8 @@ readerdeck-engine = { path = "../engine" }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
 serde_json = "1"
+# The shared About page (AboutKit), copied into linux/aboutkit by `aboutkit.py sync`.
+aboutkit = { path = "../aboutkit", features = ["gtk-0-11"] }
 
 [build-dependencies]
 glib-build-tools = "0.22"

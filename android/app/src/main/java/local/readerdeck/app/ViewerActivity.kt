@@ -564,6 +564,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
         menu.add(0, 7, 0, "Save as…")
         menu.add(0, 8, 0, "Print")
         menu.add(0, 9, 0, "Zoom: fit width")
+        menu.add(0, 10, 0, "About ReaderDeck")
         return true
     }
 
@@ -578,6 +579,7 @@ class ViewerActivity : Activity(), PdfView.Listener {
             7 -> startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, title.toString()).addCategory(Intent.CATEGORY_OPENABLE), REQ_SAVE_AS)
             8 -> print()
             9 -> view.setZoom(1f)
+            10 -> startActivity(Intent(this, AboutActivity::class.java))
             else -> return super.onOptionsItemSelected(item)
         }
         return true

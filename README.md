@@ -101,6 +101,17 @@ A headless emulator for the tests:
 ~/Library/Android/sdk/emulator/emulator -avd Pixel_9 -no-window -no-audio -no-boot-anim -no-snapshot-save
 ```
 
+## About page
+
+Every platform shows the shared About page from AboutKit (`~/Documents/Coding Projects/AboutKit`).
+ReaderDeck's changelog and licences are in `about-page.json` at the repo root. Android reads it at
+build time; for macOS, Linux and Windows run this after changing it and before each release, and
+commit the copies it writes:
+
+```sh
+python3 -I "$HOME/Documents/Coding Projects/AboutKit/tools/aboutkit.py" sync ~/ReaderDeck
+```
+
 ## Linux (Fedora)
 
 Targets Fedora Workstation (GNOME, Wayland); builds on any distro with GTK 4.14+

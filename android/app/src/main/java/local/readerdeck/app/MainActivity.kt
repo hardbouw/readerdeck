@@ -34,6 +34,7 @@ class MainActivity : Activity() {
             }
         })
         root.addView(Button(this).apply { text = "Signatures…"; setOnClickListener { startActivity(Intent(this@MainActivity, SignatureActivity::class.java)) } })
+        root.addView(Button(this).apply { text = "About ReaderDeck"; setOnClickListener { startActivity(Intent(this@MainActivity, AboutActivity::class.java)) } })
         root.addView(TextView(this).apply { text = "Recent"; textSize = 18f; setPadding(0, 32, 0, 8) })
         recents = ListView(this)
         root.addView(recents, LinearLayout.LayoutParams(-1, 0, 1f))

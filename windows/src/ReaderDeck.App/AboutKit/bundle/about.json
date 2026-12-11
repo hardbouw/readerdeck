@@ -1,0 +1,376 @@
+{
+ "_comment": "Made by AboutKit/tools/aboutkit.py; don't edit, run sync again instead.",
+ "shared": {
+  "name": "Hardus Bouwer",
+  "firstName": "Hardus",
+  "website": "https://hbit.co.za",
+  "email": "apps@hbit.co.za",
+  "whatsapp": "",
+  "payshapId": "0723755590@fnb",
+  "sponsorUrl": "",
+  "customAppUrl": "",
+  "openSourceUrl": "",
+  "text": {
+   "welcome": "Hi, I'm Hardus. I make these apps for free and hope they make your day a little easier. I'd love to hear what you think, and where else I can help.",
+   "welcomeBusiness": "I build and support this app for your business. I'd love to hear what you think, and where else I can help.",
+   "madeWithAi": "I build my apps with Claude, Anthropic's AI, as my coding partner. Nothing is churned out automatically: I decide what each app does, and I review and test every change before it's released. There's always a real person behind these apps.",
+   "openSource": "My free apps will be open source, so anyone can see exactly what they do and check that they're safe.",
+   "openSourceBusiness": "",
+   "bugLine": "Tell me and I'll fix it as soon as I can.",
+   "licenceFootnote": "The other apps' names and icons belong to their owners.",
+   "sponsorsEmpty": "Your business could be here: your logo and one line, seen by everyone who uses these apps.",
+   "contactLine": "Questions, ideas or a bug? Send a message: no sign-up, it goes straight to me.",
+   "paidIntro": "Paid apps, set up and supported for your company. Tap one to read more.",
+   "donateIntro": "Thank you! Pay any amount with PayShap from your banking app."
+  },
+  "sponsors": []
+ },
+ "page": {
+  "name": "ReaderDeck",
+  "glyph": "❏",
+  "supportLine": "If ReaderDeck spared you a fight with a PDF, a small gift keeps these apps free.",
+  "business": false,
+  "priceLabel": "free",
+  "copyrightYear": "2026",
+  "changelog": [
+   {
+    "version": "1.0",
+    "date": "November 2026",
+    "credit": "Hardus Bouwer",
+    "items": [
+     "A fast PDF reader for Mac, Android, Linux and Windows, all built on PDFium, the PDF engine inside Google Chrome, so a form looks the same everywhere",
+     "Opens every kind of PDF, encrypted files too, and keeps their passwords and signatures intact when you save",
+     "Fill in forms (forms that calculate their own totals too), or type text onto PDFs that have no form",
+     "Saved signatures: draw, type or upload one, then place it on the page",
+     "Search, thumbnails, bookmarks, printing, page tools (rotate, insert, delete, extract) and light markup (highlight, underline, strike out, draw, notes)",
+     "Documents open as tabs on the Mac and Linux, and a file that's already open comes to the front instead of opening twice",
+     "No accounts, no cloud and nothing reporting back home"
+    ]
+   }
+  ],
+  "licences": {
+   "summary": "Open-source libraries in this app",
+   "groups": [
+    {
+     "intro": "On every platform it's built on PDFium (chromium/8138), the PDF engine from Google Chrome, under the BSD 3-Clause licence. The ready-built library comes from the pdfium-binaries project (MIT licence) and includes other open-source code with its own licences (FreeType, ICU, libjpeg-turbo, OpenJPEG, Little CMS, zlib, libpng, Abseil and, in the build with form JavaScript, V8):",
+     "libraries": [
+      {
+       "name": "PDFium",
+       "by": "The PDFium Authors",
+       "version": "chromium/8138"
+      },
+      {
+       "name": "pdfium-binaries",
+       "by": "Benoît Blanchon",
+       "version": "chromium/8138"
+      }
+     ],
+     "links": [
+      {
+       "label": "Read the PDFium licence",
+       "title": "PDFium licence",
+       "text": "licences/pdfium.txt"
+      },
+      {
+       "label": "Read the pdfium-binaries licence (MIT)",
+       "title": "pdfium-binaries licence",
+       "text": "licences/pdfium-binaries.txt"
+      },
+      {
+       "label": "Licences of the code inside PDFium",
+       "title": "Third-party code in PDFium",
+       "text": "licences/pdfium-third-party.txt"
+      }
+     ]
+    },
+    {
+     "intro": "On Android it's built on these open-source libraries, under the Apache License 2.0:",
+     "libraries": [
+      {
+       "name": "Jetpack Compose UI and Foundation",
+       "by": "Google (AndroidX)",
+       "version": "1.12.1"
+      },
+      {
+       "name": "Compose Material 3",
+       "by": "Google (AndroidX)",
+       "version": "1.4.0"
+      },
+      {
+       "name": "Activity Compose",
+       "by": "Google (AndroidX)",
+       "version": "1.13.0"
+      },
+      {
+       "name": "Kotlin standard library",
+       "by": "JetBrains",
+       "version": "2.4.21"
+      },
+      {
+       "name": "kotlinx.coroutines",
+       "by": "JetBrains",
+       "version": "1.10.2"
+      }
+     ],
+     "links": [
+      {
+       "label": "Read the Apache License 2.0",
+       "title": "Apache License 2.0",
+       "text": "licences/apache-2.0.txt"
+      },
+      {
+       "label": "Android SDK License",
+       "url": "https://developer.android.com/studio/terms",
+       "title": "Android SDK License"
+      }
+     ]
+    },
+    {
+     "intro": "The Linux version uses GTK 4 and libadwaita (LGPL 2.1 or later, from your system or the GNOME Flatpak runtime) through these Rust libraries, under the MIT licence:",
+     "libraries": [
+      {
+       "name": "gtk4-rs",
+       "by": "The gtk-rs Project Developers",
+       "version": "0.11.5"
+      },
+      {
+       "name": "libadwaita-rs",
+       "by": "The gtk-rs Project Developers",
+       "version": "0.9.2"
+      },
+      {
+       "name": "serde_json",
+       "by": "David Tolnay and contributors",
+       "version": "1.0.154"
+      }
+     ],
+     "links": [
+      {
+       "label": "Read the MIT licence",
+       "title": "MIT licence",
+       "text": "licences/MIT.txt"
+      },
+      {
+       "label": "GNU LGPL 2.1 (GTK and libadwaita)",
+       "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html",
+       "title": "GNU LGPL 2.1 (GTK and libadwaita)"
+      }
+     ]
+    },
+    {
+     "intro": "The Windows version carries the .NET runtime and WPF with it (self-contained), under the MIT licence. The Mac version uses only Apple's own frameworks besides PDFium.",
+     "libraries": [
+      {
+       "name": ".NET runtime and WPF",
+       "by": "Microsoft and the .NET Foundation",
+       "version": "10"
+      }
+     ],
+     "links": [
+      {
+       "label": ".NET licence (MIT)",
+       "url": "https://github.com/dotnet/runtime/blob/main/LICENSE.TXT",
+       "title": ".NET licence (MIT)"
+      },
+      {
+       "label": ".NET third-party notices",
+       "url": "https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT",
+       "title": ".NET third-party notices"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "apps": [
+  {
+   "slug": "diskscout",
+   "name": "Disk Scout",
+   "line": "Find what fills your storage",
+   "platforms": "Android, Mac, Linux",
+   "about": "Shows which folders, files and apps use your storage, finds large files and duplicates so you can clean up, and copies and moves files in a dual-pane file manager. Everything stays on your device.",
+   "paid": false,
+   "order": 10,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/diskscout.png"
+  },
+  {
+   "slug": "servicedeck",
+   "name": "ServiceDeck",
+   "line": "Field service and billing",
+   "platforms": "Web",
+   "about": "For installation companies: jobs and field work, serialized equipment and stock, and job billing in one place. Built for wireless internet installers.",
+   "paid": true,
+   "order": 10,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/servicedeck.png"
+  },
+  {
+   "slug": "droiddeck",
+   "name": "DroidDeck",
+   "line": "Phone ↔ computer link",
+   "platforms": "Android, Mac, Linux",
+   "about": "Links your Android phone to your computer: browse the phone's files in Finder or Nautilus, share the clipboard, mirror the screen and get your photos and apps, over your own network with no accounts or cloud.",
+   "paid": false,
+   "order": 20,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/droiddeck.png"
+  },
+  {
+   "slug": "toolify",
+   "name": "Toolify",
+   "line": "Construction tool management",
+   "platforms": "Web",
+   "about": "Tracks tools, consumables and rentals for construction and scaffolding: what is in the yard, on each site and out on hire, with deliveries, returns, transfers and purchases, and who did what.",
+   "paid": true,
+   "order": 20,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/toolify.png"
+  },
+  {
+   "slug": "maildeck",
+   "name": "MailDeck",
+   "line": "Mail server and apps",
+   "platforms": "Mac, Linux, Android",
+   "about": "Your own mail server with smart sorting and spam filtering, and fast mail apps for your computer and phone.",
+   "paid": true,
+   "order": 30,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/maildeck.png"
+  },
+  {
+   "slug": "photomeasure",
+   "name": "Photo Measure",
+   "line": "Measurements on photos",
+   "platforms": "Android, Web",
+   "about": "Add measurement lines, arrows and labels to a photo, then crop, straighten and brighten it, save it to your gallery or share it on WhatsApp. Everything stays on your phone.",
+   "paid": false,
+   "order": 30,
+   "url": "",
+   "glyph": "📏",
+   "color": "#6FA8FF",
+   "icon": ""
+  },
+  {
+   "slug": "photomark",
+   "name": "PhotoMark",
+   "line": "Edit and annotate photos",
+   "platforms": "Mac, Linux, Android",
+   "about": "Paste, drop or open a photo or screenshot, then crop, rotate and resize it, draw and add notes, remove the background, blur or hide private details, and export or copy the result. Laid out like Paint.",
+   "paid": false,
+   "order": 40,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/photomark.png"
+  },
+  {
+   "slug": "readerdeck",
+   "name": "ReaderDeck",
+   "line": "Fast PDF reader",
+   "platforms": "Android, Mac, Linux, Windows",
+   "about": "A small, fast PDF reader built on PDFium, the engine used in Chrome: fill in forms, sign, mark up and print, with no accounts or cloud. A native app on every platform.",
+   "paid": false,
+   "order": 50,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/readerdeck.png"
+  },
+  {
+   "slug": "sonoffdashboard",
+   "name": "Sonoff Dashboard",
+   "line": "Smart switch energy monitor",
+   "platforms": "Mac (in the browser)",
+   "about": "One local dashboard for your Sonoff smart switches: live power, current and voltage, peaks and surges, daily kWh, and on/off. Finds them on your network by itself, with stock eWeLink firmware or Tasmota.",
+   "paid": false,
+   "order": 60,
+   "url": "",
+   "glyph": "⚡",
+   "color": "#FFA94D",
+   "icon": ""
+  },
+  {
+   "slug": "imagepreparer",
+   "name": "Image Preparer",
+   "line": "Product photo cut-outs",
+   "platforms": "Windows, Mac, Linux",
+   "about": "Prepares product photos: removes the background, cleans the edges, positions and rotates the product, converts to black and white or colour, and exports an exact 600 × 450 PNG within a file-size limit. Works offline on your own computer.",
+   "paid": false,
+   "order": 70,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/imagepreparer.png"
+  },
+  {
+   "slug": "watchdesk",
+   "name": "WatchDesk",
+   "line": "TV & movie tracker",
+   "platforms": "Mac, Android",
+   "about": "Keeps track of the series and movies you watch: your library, watch history, episode progress, reminders and lists, with artwork and details from TVmaze, TMDB and others, kept in your own database.",
+   "paid": false,
+   "order": 80,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/watchdesk.png"
+  },
+  {
+   "slug": "scandeck",
+   "name": "ScanDeck",
+   "line": "Document and receipt scanner",
+   "platforms": "Android",
+   "about": "Scans pages and receipts with the camera: finds the edges, flattens and crops the page, and cleans faded receipts to crisp black on white. Saves a PDF and pictures on your phone and shares them. No internet permission, no ads.",
+   "paid": false,
+   "order": 90,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/scandeck.png"
+  },
+  {
+   "slug": "codedeck",
+   "name": "CodeDeck",
+   "line": "QR and barcode scanner",
+   "platforms": "Android",
+   "about": "Scans QR codes and barcodes with the camera or from a picture, shows exactly what a code holds before anything opens, keeps a history, scans in batches to a CSV file, and makes new codes. No internet permission, no ads.",
+   "paid": false,
+   "order": 100,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/codedeck.png"
+  },
+  {
+   "slug": "speeddeck",
+   "name": "SpeedDeck",
+   "line": "GPS speedometer",
+   "platforms": "Android",
+   "about": "A big, clear GPS speedometer for the car: a dash layout and a windscreen HUD mode, an over-speed warning, and trip recording with distance, top speed and a route file you can open on a map. No internet permission, no ads.",
+   "paid": false,
+   "order": 110,
+   "url": "",
+   "glyph": "",
+   "color": "",
+   "icon": "icons/speeddeck.png"
+  }
+ ],
+ "images": {
+  "payshap_logo": "images/payshap_logo.png",
+  "section_changelog": "images/section_changelog.png",
+  "section_free": "images/section_free.png",
+  "section_licences": "images/section_licences.png",
+  "section_paid": "images/section_paid.png"
+ }
+}

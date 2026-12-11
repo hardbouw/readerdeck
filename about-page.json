@@ -1,0 +1,83 @@
+{
+  "_comment": "ReaderDeck's part of the shared About page (AboutKit, in Coding Projects/AboutKit): the one place for its changelog and licences on every platform. Android reads it at build time; for macOS, Linux and Windows run `python3 -I \"$HOME/Documents/Coding Projects/AboutKit/tools/aboutkit.py\" sync .` after changing it. Format: AboutKit/sample/about-page.json.",
+  "name": "ReaderDeck",
+  "glyph": "❏",
+  "supportLine": "If ReaderDeck spared you a fight with a PDF, a small gift keeps these apps free.",
+  "business": false,
+  "priceLabel": "free",
+  "copyrightYear": "2026",
+  "changelog": [
+    {
+      "version": "1.0",
+      "date": "November 2026",
+      "credit": "Hardus Bouwer",
+      "items": [
+        "A fast PDF reader for Mac, Android, Linux and Windows, all built on PDFium, the PDF engine inside Google Chrome, so a form looks the same everywhere",
+        "Opens every kind of PDF, encrypted files too, and keeps their passwords and signatures intact when you save",
+        "Fill in forms (forms that calculate their own totals too), or type text onto PDFs that have no form",
+        "Saved signatures: draw, type or upload one, then place it on the page",
+        "Search, thumbnails, bookmarks, printing, page tools (rotate, insert, delete, extract) and light markup (highlight, underline, strike out, draw, notes)",
+        "Documents open as tabs on the Mac and Linux, and a file that's already open comes to the front instead of opening twice",
+        "No accounts, no cloud and nothing reporting back home"
+      ]
+    }
+  ],
+  "licences": {
+    "summary": "Open-source libraries in this app",
+    "groups": [
+      {
+        "intro": "On every platform it's built on PDFium (chromium/8138), the PDF engine from Google Chrome, under the BSD 3-Clause licence. The ready-built library comes from the pdfium-binaries project (MIT licence) and includes other open-source code with its own licences (FreeType, ICU, libjpeg-turbo, OpenJPEG, Little CMS, zlib, libpng, Abseil and, in the build with form JavaScript, V8):",
+        "libraries": [
+          {"name": "PDFium", "by": "The PDFium Authors", "version": "chromium/8138"},
+          {"name": "pdfium-binaries", "by": "Benoît Blanchon", "version": "chromium/8138"}
+        ],
+        "links": [
+          {"label": "Read the PDFium licence", "title": "PDFium licence", "file": "licenses/pdfium.txt"},
+          {"label": "Read the pdfium-binaries licence (MIT)", "title": "pdfium-binaries licence", "file": "licenses/pdfium-binaries.txt"},
+          {"label": "Licences of the code inside PDFium", "title": "Third-party code in PDFium", "file": "licenses/pdfium-third-party.txt"}
+        ]
+      },
+      {
+        "intro": "On Android it's built on these open-source libraries, under the Apache License 2.0:",
+        "libraries": [
+          {"name": "Jetpack Compose UI and Foundation", "by": "Google (AndroidX)", "version": "1.12.1"},
+          {"name": "Compose Material 3", "by": "Google (AndroidX)", "version": "1.4.0"},
+          {"name": "Activity Compose", "by": "Google (AndroidX)", "version": "1.13.0"},
+          {"name": "Kotlin standard library", "by": "JetBrains", "version": "2.4.21"},
+          {"name": "kotlinx.coroutines", "by": "JetBrains", "version": "1.10.2"}
+        ],
+        "links": [
+          {"label": "Read the Apache License 2.0", "shared": "apache-2.0", "title": "Apache License 2.0"},
+          {"label": "Android SDK License", "url": "https://developer.android.com/studio/terms"}
+        ]
+      },
+      {
+        "intro": "The Linux version uses GTK 4 and libadwaita (LGPL 2.1 or later, from your system or the GNOME Flatpak runtime) through these Rust libraries, under the MIT licence:",
+        "libraries": [
+          {"name": "gtk4-rs", "by": "The gtk-rs Project Developers", "version": "0.11.5"},
+          {"name": "libadwaita-rs", "by": "The gtk-rs Project Developers", "version": "0.9.2"},
+          {"name": "serde_json", "by": "David Tolnay and contributors", "version": "1.0.154"}
+        ],
+        "links": [
+          {"label": "Read the MIT licence", "title": "MIT licence", "file": "licenses/MIT.txt"},
+          {"label": "GNU LGPL 2.1 (GTK and libadwaita)", "url": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"}
+        ]
+      },
+      {
+        "intro": "The Windows version carries the .NET runtime and WPF with it (self-contained), under the MIT licence. The Mac version uses only Apple's own frameworks besides PDFium.",
+        "libraries": [
+          {"name": ".NET runtime and WPF", "by": "Microsoft and the .NET Foundation", "version": "10"}
+        ],
+        "links": [
+          {"label": ".NET licence (MIT)", "url": "https://github.com/dotnet/runtime/blob/main/LICENSE.TXT"},
+          {"label": ".NET third-party notices", "url": "https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT"}
+        ]
+      }
+    ]
+  },
+  "targets": [
+    {"platform": "swift", "dir": "macos/ReaderDeckApp/Sources/AboutKit", "bundle": "macos/ReaderDeckApp/AboutKitBundle"},
+    {"platform": "gtk", "dir": "linux/aboutkit"},
+    {"platform": "wpf", "dir": "windows/src/ReaderDeck.App/AboutKit"}
+  ]
+}

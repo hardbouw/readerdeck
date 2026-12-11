@@ -139,6 +139,8 @@
             </MenuItem>
             <MenuItem Header="_Help">
                 <MenuItem Header="Keyboard shortcuts" Click="Shortcuts_Click" />
+                <MenuItem Header="Open _licenses folder" Click="Licenses_Click" />
+                <Separator />
                 <MenuItem Header="_About ReaderDeck" Click="About_Click" />
             </MenuItem>
         </Menu>

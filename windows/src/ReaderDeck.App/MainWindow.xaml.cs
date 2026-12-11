@@ -680,7 +680,20 @@ public partial class MainWindow : Window
         MessageBox.Show(this, text, "Document properties", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    private void About_Click(object sender, RoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
+    // Help › About ReaderDeck: the shared About page (AboutKit, synced into AboutKit\ by
+    // aboutkit.py sync; ReaderDeck's changelog and licences are in about-page.json at the repo root).
+    private void About_Click(object sender, RoutedEventArgs e) =>
+        HBit.AboutKit.AboutWindow.Show(this, typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "");
+
+    // Help › Open licenses folder: the third-party licence texts shipped next to ReaderDeck.exe
+    // (PDFium's and the libraries inside it; see the csproj). Was a button in the old About window.
+    private void Licenses_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "licenses");
+        if (Directory.Exists(dir))
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { ArgumentList = { dir }, UseShellExecute = false });
+        else MessageBox.Show(this, "The licenses folder was not found next to ReaderDeck.exe.", "ReaderDeck");
+    }
 
     private void Shortcuts_Click(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this,

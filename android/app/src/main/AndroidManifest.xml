@@ -26,5 +26,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".SignatureActivity" android:exported="false" />
+        <!-- the shared About page (AboutKit, Compose) -->
+        <activity android:name=".AboutActivity" android:exported="false" />
     </application>
 </manifest>

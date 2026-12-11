@@ -53,9 +53,16 @@ let package = Package(
             dependencies: ["PocKit"],
             path: "ReaderDeckPoc/Sources/readerdeck-poc",
             swiftSettings: strict),
+        // The shared About page, copied in by AboutKit's `aboutkit.py sync` (don't edit it here).
+        // Swift 5 mode: it is AboutKit's code, written for Swift 5.9.
+        .target(
+            name: "AboutKit",
+            path: "ReaderDeckApp/Sources/AboutKit",
+            exclude: ["embed.py", "SYNCED_FROM_ABOUTKIT"],
+            swiftSettings: [.swiftLanguageMode(.v5)]),
         .executableTarget(
             name: "ReaderDeck",
-            dependencies: ["ReaderDeckEngine"],
+            dependencies: ["ReaderDeckEngine", "AboutKit"],
             path: "ReaderDeckApp/Sources/ReaderDeckApp",
             swiftSettings: strict),
         .testTarget(
