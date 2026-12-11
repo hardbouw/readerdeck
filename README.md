@@ -33,6 +33,17 @@ Each platform has its own version. All builds are on the [releases page](https:/
 - **Unsupported security** (Adobe rights-managed and certificate-encrypted files): a message, with an "Open in Adobe Reader" hand-off when Acrobat is installed.
 - **Mac and Linux**: documents open as tabs. **Desktop apps**: opening a file that is already open brings it to the front, and a second launch hands its file to the running copy.
 
+## Screenshots
+**Mac**
+
+![Reading a PDF with a highlight](docs/screenshots/mac-reader.png)
+
+**Android**
+
+<img src="docs/screenshots/android-reader.png" alt="Reading a PDF on Android" width="270">
+
+The sample PDF is a made-up handbook.
+
 ## Project structure
 
 ```
