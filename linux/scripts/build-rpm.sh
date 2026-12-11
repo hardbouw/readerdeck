@@ -2,7 +2,7 @@
 # Builds the ReaderDeck RPM for Fedora (x86_64, V8 PDFium) from linux/packaging/rpm/readerdeck.spec.
 # Run it on Fedora, or from the Mac in the fedora-builder:45 container (hardbouw/buildhost):
 #
-#   fbuild ~/ReaderDeck linux/scripts/build-rpm.sh
+#   fbuild ~/"Documents/Coding Projects/ReaderDeck" linux/scripts/build-rpm.sh
 #
 #   -> linux/dist/readerdeck-<version>-<release>.fc45.x86_64.rpm, <release> = the commit count
 #

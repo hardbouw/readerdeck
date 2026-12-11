@@ -12,4 +12,4 @@ include(":engine", ":app")
 // uses its current version, so a change there reaches this app with its next release. The page's
 // ReaderDeck part (changelog, licences) is ../about-page.json.
 include(":about")
-project(":about").projectDir = file("../../Documents/Coding Projects/AboutKit/about")
+project(":about").projectDir = file("../../AboutKit/about")

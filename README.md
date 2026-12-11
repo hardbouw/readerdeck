@@ -76,7 +76,7 @@ document URI.
 Requires the Android SDK with NDK 30.0.16248370 (Android Studio → SDK
 Manager), an arm64 device or emulator, and a full JDK. `android/gw` wraps
 `./gradlew` and picks Android Studio's bundled JDK (the default JDK on this
-Mac lacks `jlink`). No CMake: the JNI bridge builds with `ndk-build`.
+Mac lacks `jlink`). The JNI bridge builds with CMake (`engine/src/main/jni/CMakeLists.txt`); ndk-build can't handle the space in the repo's path.
 
 ```sh
 android/scripts/fetch-pdfium.sh                 # PDFium android-arm64, plain + V8 (same tag as macOS)
@@ -109,7 +109,7 @@ build time; for macOS, Linux and Windows run this after changing it and before e
 commit the copies it writes:
 
 ```sh
-python3 -I "$HOME/Documents/Coding Projects/AboutKit/tools/aboutkit.py" sync ~/ReaderDeck
+python3 -I "$HOME/Documents/Coding Projects/AboutKit/tools/aboutkit.py" sync "$HOME/Documents/Coding Projects/ReaderDeck"
 ```
 
 ## Linux (Fedora)
@@ -192,7 +192,7 @@ GTK 4.14 / libadwaita 1.5. Installs to `/usr/bin` and `/usr/lib/readerdeck`.
 ### Fedora RPM (x86_64, built on the Mac)
 
 ```sh
-fbuild ~/ReaderDeck linux/scripts/build-rpm.sh   # -> linux/dist/readerdeck-<version>-<commits>.fc45.x86_64.rpm
+fbuild ~/"Documents/Coding Projects/ReaderDeck" linux/scripts/build-rpm.sh   # -> linux/dist/readerdeck-<version>-<commits>.fc45.x86_64.rpm
 sudo dnf install ./readerdeck-1.0.0-*.fc45.x86_64.rpm
 ```
 
