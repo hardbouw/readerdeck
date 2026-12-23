@@ -15,7 +15,9 @@ Each platform has its own version. All builds are on the [releases page](https:/
 | macOS (Apple silicon) | [ReaderDeck-0.1.1-mac-arm64.zip](https://github.com/hardbouw/readerdeck/releases/download/mac-v0.1.1/ReaderDeck-0.1.1-mac-arm64.zip) (14 MB) | 0.1.1 |
 | Android (arm64) | [ReaderDeck-0.1.1.apk](https://github.com/hardbouw/readerdeck/releases/download/android-v0.1.1/ReaderDeck-0.1.1.apk) (53 MB) | 0.1.1 |
 | Fedora 45 (x86_64) | [readerdeck-1.0.0-49.fc45.x86_64.rpm](https://github.com/hardbouw/readerdeck/releases/download/fedora-1.0.0-49/readerdeck-1.0.0-49.fc45.x86_64.rpm) (12 MB) | 1.0.0 |
-| Windows | build from source (see below) | 1.0.2 |
+| Windows 10 or 11 (x64) | [ReaderDeck-1.0.2-windows-x64.zip](https://github.com/hardbouw/readerdeck/releases/download/windows-v1.0.2/ReaderDeck-1.0.2-windows-x64.zip) (74 MB) | 1.0.2 |
+
+On Windows, unzip the folder and run `ReaderDeck.exe`: nothing to install. The app is not signed, so SmartScreen may warn the first time; choose **More info**, then **Run anyway**. On a Mac, open the app once, then choose **Open Anyway** under **System Settings → Privacy & Security**.
 
 ## Features
 
