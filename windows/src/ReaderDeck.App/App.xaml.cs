@@ -54,7 +54,7 @@ public partial class App : Application
         foreach (var f in files) w.OpenFile(f);
     }
 
-    /// <summary>Canvas / card / divider colours that suit the Windows light or dark app theme.</summary>
+    /// <summary>Canvas, card, divider and banner colours that suit the Windows light or dark app theme.</summary>
     private void ApplyThemeBrushes()
     {
         bool dark = false;
@@ -68,6 +68,17 @@ public partial class App : Application
         Resources["CanvasBackground"] = new SolidColorBrush(Color.FromRgb(0x2A, 0x2B, 0x2E));
         Resources["CardBackground"] = new SolidColorBrush(Color.FromRgb(0x3A, 0x3B, 0x3F));
         Resources["DividerBrush"] = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+        Banner("Signed", 0x1F3323, 0x35573B, 0xBFE5C4);
+        Banner("Form", 0x1E2A44, 0x34486F, 0xC4D6FF);
+        Banner("Xfa", 0x3B2F17, 0x665025, 0xFFDFA3);
+
+        void Banner(string name, int background, int border, int text)
+        {
+            Resources[name + "BannerBackground"] = Solid(background);
+            Resources[name + "BannerBorder"] = Solid(border);
+            Resources[name + "BannerText"] = Solid(text);
+        }
+        static SolidColorBrush Solid(int rgb) => new(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
     }
 
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)

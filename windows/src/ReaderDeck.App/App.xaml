@@ -8,5 +8,14 @@
         <SolidColorBrush x:Key="CanvasBackground" Color="#FFE4E6EA" />
         <SolidColorBrush x:Key="CardBackground" Color="#FFFFFFFF" />
         <SolidColorBrush x:Key="DividerBrush" Color="#1F000000" />
+        <SolidColorBrush x:Key="SignedBannerBackground" Color="#FFE7F3E8" />
+        <SolidColorBrush x:Key="SignedBannerBorder" Color="#FFB9DDBC" />
+        <SolidColorBrush x:Key="SignedBannerText" Color="#FF1E4620" />
+        <SolidColorBrush x:Key="FormBannerBackground" Color="#FFE8EEFC" />
+        <SolidColorBrush x:Key="FormBannerBorder" Color="#FFC3D1F5" />
+        <SolidColorBrush x:Key="FormBannerText" Color="#FF1B3A7A" />
+        <SolidColorBrush x:Key="XfaBannerBackground" Color="#FFFFF4E0" />
+        <SolidColorBrush x:Key="XfaBannerBorder" Color="#FFF0D49A" />
+        <SolidColorBrush x:Key="XfaBannerText" Color="#FF5C3D00" />
     </Application.Resources>
 </Application>

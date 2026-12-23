@@ -13,6 +13,12 @@
             <Setter Property="FontSize" Value="16" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <!-- on the accent colour of a chosen tool -->
+                <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, FallbackValue=False}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- toolbar icon buttons -->
@@ -48,6 +54,12 @@
             <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,3,0,0" />
+            <Style.Triggers>
+                <!-- on the accent colour of a chosen tool -->
+                <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}, FallbackValue=False}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <Style x:Key="RailHeader" TargetType="TextBlock">
             <Setter Property="FontSize" Value="10.5" />
@@ -338,7 +350,9 @@
                                 <DataTemplate>
                                     <Button Width="78" Height="46" Margin="0,2" Padding="4" Click="Signature_Click" Focusable="False"
                                             ToolTip="Click, then click on the page to place this signature">
-                                        <Image Source="{Binding Image}" Stretch="Uniform" />
+                                        <Border Background="White" CornerRadius="3" Padding="3,2">
+                                            <Image Source="{Binding Image}" Stretch="Uniform" />
+                                        </Border>
                                     </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -441,22 +455,22 @@
                                    AutomationProperties.LiveSetting="Polite" />
                     </DockPanel>
                 </Border>
-                <Border Style="{StaticResource Banner}" x:Name="SignedBanner" Background="#FFE7F3E8" BorderBrush="#FFB9DDBC">
-                    <TextBlock Foreground="#FF1E4620" TextWrapping="Wrap">
+                <Border Style="{StaticResource Banner}" x:Name="SignedBanner" Background="{DynamicResource SignedBannerBackground}" BorderBrush="{DynamicResource SignedBannerBorder}">
+                    <TextBlock Foreground="{DynamicResource SignedBannerText}" TextWrapping="Wrap">
                         <Run FontFamily="{StaticResource IconFont}" Text="&#xE72E;" />
                         <Run Text=" This document is digitally signed. Saving appends your changes as an incremental update so the signature stays valid." />
                     </TextBlock>
                 </Border>
-                <Border Style="{StaticResource Banner}" x:Name="FormBanner" Background="#FFE8EEFC" BorderBrush="#FFC3D1F5">
-                    <TextBlock Foreground="#FF1B3A7A" TextWrapping="Wrap">
+                <Border Style="{StaticResource Banner}" x:Name="FormBanner" Background="{DynamicResource FormBannerBackground}" BorderBrush="{DynamicResource FormBannerBorder}">
+                    <TextBlock Foreground="{DynamicResource FormBannerText}" TextWrapping="Wrap">
                         <Run FontFamily="{StaticResource IconFont}" Text="&#xE946;" />
                         <Run Text=" This document has fillable form fields. Click a field to fill it; Tab moves to the next field." />
                     </TextBlock>
                 </Border>
-                <Border Style="{StaticResource Banner}" x:Name="XfaBanner" Background="#FFFFF4E0" BorderBrush="#FFF0D49A">
+                <Border Style="{StaticResource Banner}" x:Name="XfaBanner" Background="{DynamicResource XfaBannerBackground}" BorderBrush="{DynamicResource XfaBannerBorder}">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Open in Adobe Reader" Click="Adobe_Click" x:Name="XfaAdobeButton" Margin="8,0,0,0" />
-                        <TextBlock Foreground="#FF5C3D00" TextWrapping="Wrap" VerticalAlignment="Center"
+                        <TextBlock Foreground="{DynamicResource XfaBannerText}" TextWrapping="Wrap" VerticalAlignment="Center"
                                    Text="This is a dynamic XFA form. ReaderDeck shows and fills its static version; some fields or pages may only work in Adobe Reader." />
                     </DockPanel>
                 </Border>
