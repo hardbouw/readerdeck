@@ -8,6 +8,15 @@
   "copyrightYear": "2026",
   "changelog": [
     {
+      "version": "1.1",
+      "date": "December 2026",
+      "credit": "Hardus Bouwer",
+      "items": [
+        "Mac: pages zoom to fit and stay centred, and Cmd or Ctrl with the mouse wheel zooms",
+        "A new About page, with links to my other free apps and their source code on GitHub"
+      ]
+    },
+    {
       "version": "1.0",
       "date": "November 2026",
       "credit": "Hardus Bouwer",
