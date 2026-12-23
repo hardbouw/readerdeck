@@ -15,7 +15,7 @@ Name:           readerdeck
 Version:        %{rd_version}
 Release:        %{rd_release}%{?dist}
 Summary:        Minimal PDF reader on PDFium (V8): read, fill, sign and mark up PDF files
-License:        LicenseRef-Proprietary AND BSD-3-Clause AND Apache-2.0
+License:        MIT AND BSD-3-Clause AND Apache-2.0
 URL:            https://github.com/hardbouw/readerdeck
 ExclusiveArch:  x86_64
 # GTK 4 and libadwaita come from the binary's own library requirements (rpm finds them).
