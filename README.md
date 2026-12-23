@@ -12,12 +12,10 @@ Each platform has its own version. All builds are on the [releases page](https:/
 
 | Platform | Download | Version |
 |---|---|---|
-| macOS (Apple silicon) | [ReaderDeck-0.1.0-mac-arm64.zip](https://github.com/hardbouw/readerdeck/releases/download/mac-v0.1.0/ReaderDeck-0.1.0-mac-arm64.zip) (13 MB) | 0.1.0 |
-| Android (arm64) | [ReaderDeck-0.1.0.apk](https://github.com/hardbouw/readerdeck/releases/download/android-v0.1.0/ReaderDeck-0.1.0.apk) (32 MB) | 0.1.0 |
-| Fedora 45 (x86_64) | [readerdeck-1.0.0-41.fc45.x86_64.rpm](https://github.com/hardbouw/readerdeck/releases/download/fedora-1.0.0-41/readerdeck-1.0.0-41.fc45.x86_64.rpm) (11 MB) | 1.0.0 |
-| Windows | build from source (see below) | 1.0.1 |
-
-> This repository is private: the download links need access to the repo.
+| macOS (Apple silicon) | [ReaderDeck-0.1.1-mac-arm64.zip](https://github.com/hardbouw/readerdeck/releases/download/mac-v0.1.1/ReaderDeck-0.1.1-mac-arm64.zip) (14 MB) | 0.1.1 |
+| Android (arm64) | [ReaderDeck-0.1.1.apk](https://github.com/hardbouw/readerdeck/releases/download/android-v0.1.1/ReaderDeck-0.1.1.apk) (53 MB) | 0.1.1 |
+| Fedora 45 (x86_64) | [readerdeck-1.0.0-49.fc45.x86_64.rpm](https://github.com/hardbouw/readerdeck/releases/download/fedora-1.0.0-49/readerdeck-1.0.0-49.fc45.x86_64.rpm) (12 MB) | 1.0.0 |
+| Windows | build from source (see below) | 1.0.2 |
 
 ## Features
 
@@ -165,7 +163,7 @@ ReaderDeck is a free app by Hardus Bouwer. It has no accounts, cloud, subscripti
 - **Support my work:** a small gift keeps these apps free. Pay any amount with PayShap (ShapID `0723755590@fnb`), or e-mail for bank details.
 - **Get in touch:** [apps@hbit.co.za](mailto:apps@hbit.co.za) · [hbit.co.za](https://hbit.co.za). Questions, ideas or a bug? No sign-up, it goes straight to me.
 - **Built with Claude:** designed and directed by Hardus Bouwer; the code was written with Claude Code by Anthropic.
-- **More apps:** Free: Disk Scout, DroidDeck, PhotoMark, ReaderDeck, CodeDeck, ScanDeck, SpeedDeck, Image Preparer, WatchDesk. For businesses: ServiceDeck, Toolify, MailDeck.
+- **More apps:** Free: [Disk Scout](https://github.com/hardbouw/diskscout), [DroidDeck](https://github.com/hardbouw/droiddeck), [Photo Measure](https://github.com/hardbouw/photo-measure), [ImagePrinter](https://github.com/hardbouw/ImagePrinter), [PhotoMark](https://github.com/hardbouw/photomark), [ReaderDeck](https://github.com/hardbouw/readerdeck), [Sonoff Dashboard](https://github.com/hardbouw/sonoff-dashboard), [ScanDeck](https://github.com/hardbouw/scandeck), [CodeDeck](https://github.com/hardbouw/codedeck), [SpeedDeck](https://github.com/hardbouw/speeddeck), [Keyboard Cleaner](https://github.com/hardbouw/keyboard-cleaner), WatchDesk, YoutubeDeck. For businesses: ServiceDeck, Toolify, MailDeck.
 - **Need a custom app?** [E-mail me](mailto:apps@hbit.co.za?subject=I%20need%20a%20custom%20app).
 
 ## Author
