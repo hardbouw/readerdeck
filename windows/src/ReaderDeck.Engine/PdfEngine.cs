@@ -7,7 +7,7 @@ namespace ReaderDeck.Engine;
 /// One open PDF. Same API and behaviour as android PdfEngine.kt and macOS
 /// PdfEngine.swift; every method hops to <see cref="PdfiumThread"/>.
 /// </summary>
-public sealed class PdfEngine : IAsyncDisposable
+public sealed partial class PdfEngine : IAsyncDisposable
 {
     private DocState? _doc;
     private byte[]? _source;
@@ -54,7 +54,7 @@ public sealed class PdfEngine : IAsyncDisposable
             };
         }
         _doc = d;
-        _source = data;
+        _source = _root = data;
         _password = password;
         return OpenResult.OkResult;
     });
@@ -67,7 +67,7 @@ public sealed class PdfEngine : IAsyncDisposable
     {
         _doc?.Dispose();
         _doc = null;
-        _source = null;
+        _source = _root = null;
         _password = null;
     }
 
@@ -365,10 +365,11 @@ public sealed class PdfEngine : IAsyncDisposable
     });
 
     /// <summary>Incremental save of a pristine copy after parsing the same pages.</summary>
-    private static byte[]? ReferenceSave(DocState d, byte[] original, string? password)
+    private byte[]? ReferenceSave(DocState d, byte[] original, string? password)
     {
         using var reference = DocState.Open(original, password);
         if (reference is null) return null;
+        ApplyHighlight(reference);  // the tint makes PDFium load every field, and then write it again
         int count = reference.PageCount;
         var probe = new PageBitmap(32, 32);
         foreach (int i in d.TouchedPages())

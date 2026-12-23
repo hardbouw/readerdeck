@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The parts of the app without WPF, so the tests also run on a Mac or Linux PC. -->
+  <!--
+    The parts of the app without WPF, so the tests also run on a Mac or Linux PC. The tests of the PDF
+    engine need a PDFium for the machine they run on: READERDECK_PDFIUM = its path (build.sh sets it).
+  -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -8,7 +11,8 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\ReaderDeck.App\DefaultPdfApp.cs;..\..\src\ReaderDeck.App\LaunchFiles.cs;..\..\src\ReaderDeck.App\AppSettings.cs" LinkBase="App" />
+    <Compile Include="..\..\src\ReaderDeck.App\DefaultPdfApp.cs;..\..\src\ReaderDeck.App\LaunchFiles.cs;..\..\src\ReaderDeck.App\AppSettings.cs;..\..\src\ReaderDeck.App\PageGeometry.cs;..\..\src\ReaderDeck.App\WebLink.cs;..\..\src\ReaderDeck.App\UndoHistory.cs" LinkBase="App" />
+    <Compile Include="..\..\src\ReaderDeck.Engine\**\*.cs" Exclude="..\..\src\ReaderDeck.Engine\bin\**;..\..\src\ReaderDeck.Engine\obj\**" LinkBase="Engine" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />

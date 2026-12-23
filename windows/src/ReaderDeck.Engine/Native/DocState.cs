@@ -228,9 +228,11 @@ internal sealed unsafe class DocState : IDisposable
         finally { _sink = null; }
     }
 
-    public byte[]? SaveRaw(bool incremental)
+    /// <param name="incremental">Append to the original instead of rewriting it.</param>
+    /// <param name="leaveField">First leave the form field that has the focus, which writes what was typed in it.</param>
+    public byte[]? SaveRaw(bool incremental, bool leaveField = true)
     {
-        if (Form != IntPtr.Zero) FORM_ForceToKillFocus(Form);
+        if (leaveField && Form != IntPtr.Zero) FORM_ForceToKillFocus(Form);
         return SaveDoc(Doc, incremental ? FPDF_INCREMENTAL : FPDF_NO_INCREMENTAL);
     }
 }

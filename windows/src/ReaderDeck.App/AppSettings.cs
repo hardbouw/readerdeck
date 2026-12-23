@@ -61,13 +61,15 @@ public sealed class AppSettings
         Save();
     }
 
-    public void RememberPosition(string path, int page, double zoom)
+    public void RememberPosition(string path, int page, double zoom, int fit = 0, int arrangement = 0)
     {
-        Positions[path] = [page, zoom];
+        Positions[path] = [page, zoom, fit, arrangement];
         if (Positions.Count > 200) Positions.Remove(Positions.Keys.First());
         Save();
     }
 
-    public (int Page, double Zoom)? PositionOf(string path) =>
-        Positions.TryGetValue(path, out var p) && p.Length == 2 ? ((int)p[0], p[1]) : null;
+    /// <summary>Versions before 1.3 wrote only the page and the zoom.</summary>
+    public (int Page, double Zoom, int Fit, int Arrangement)? PositionOf(string path) =>
+        Positions.TryGetValue(path, out var p) && p.Length >= 2
+            ? ((int)p[0], p[1], p.Length > 2 ? Math.Clamp((int)p[2], 0, 2) : 0, p.Length > 3 ? Math.Clamp((int)p[3], 0, 2) : 0) : null;
 }

@@ -184,6 +184,28 @@ internal static unsafe class Pdfium
     [DllImport(Lib)] public static extern void FPDF_SetFormFieldHighlightColor(IntPtr form, int fieldType, uint color);
     [DllImport(Lib)] public static extern void FPDF_SetFormFieldHighlightAlpha(IntPtr form, byte alpha);
 
+    [DllImport(Lib)] public static extern int FORM_CanUndo(IntPtr form, IntPtr page);
+    [DllImport(Lib)] public static extern int FORM_CanRedo(IntPtr form, IntPtr page);
+    [DllImport(Lib)] public static extern int FORM_Undo(IntPtr form, IntPtr page);
+    [DllImport(Lib)] public static extern int FORM_Redo(IntPtr form, IntPtr page);
+
+    // ------------------------------------------------------------ links
+    public const uint PDFACTION_GOTO = 1, PDFACTION_URI = 3;
+    [DllImport(Lib)] public static extern int FPDFLink_Enumerate(IntPtr page, ref int position, out IntPtr link);
+    [DllImport(Lib)] public static extern int FPDFLink_GetAnnotRect(IntPtr link, out FS_RECTF rect);
+    [DllImport(Lib)] public static extern IntPtr FPDFLink_GetDest(IntPtr doc, IntPtr link);
+    [DllImport(Lib)] public static extern IntPtr FPDFLink_GetAction(IntPtr link);
+    [DllImport(Lib)] public static extern uint FPDFAction_GetType(IntPtr action);
+    [DllImport(Lib)] public static extern uint FPDFAction_GetURIPath(IntPtr doc, IntPtr action, byte* buffer, uint buflen);
+    [DllImport(Lib)] public static extern int FPDFDest_GetLocationInPage(IntPtr dest, out int hasX, out int hasY, out int hasZoom,
+        out float x, out float y, out float zoom);
+    [DllImport(Lib)] public static extern IntPtr FPDFLink_LoadWebLinks(IntPtr textPage);
+    [DllImport(Lib)] public static extern void FPDFLink_CloseWebLinks(IntPtr pageLinks);
+    [DllImport(Lib)] public static extern int FPDFLink_CountWebLinks(IntPtr pageLinks);
+    [DllImport(Lib)] public static extern int FPDFLink_GetURL(IntPtr pageLinks, int index, char* buffer, int buflen);
+    [DllImport(Lib)] public static extern int FPDFLink_CountRects(IntPtr pageLinks, int index);
+    [DllImport(Lib)] public static extern int FPDFLink_GetRect(IntPtr pageLinks, int index, int rect, out double left, out double top, out double right, out double bottom);
+
     // ------------------------------------------------------------ annotations
     [DllImport(Lib)] public static extern int FPDFPage_GetAnnotCount(IntPtr page);
     [DllImport(Lib)] public static extern IntPtr FPDFPage_GetAnnot(IntPtr page, int index);

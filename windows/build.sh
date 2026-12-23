@@ -24,6 +24,10 @@ echo ".NET runtime $RUNTIME"
 mkdir "$WORK/src" "$WORK/app"
 cp -R "$WIN/Directory.Build.props" "$WIN/src" "$WIN/tests" "$WIN/installer" "$WIN/ThirdParty" "$WORK/src/"
 find "$WORK/src" \( -name bin -o -name obj \) -type d -path '*/ReaderDeck.*/*' -prune -exec rm -rf {} +
+# The tests of the PDF engine need a PDFium for this machine, and some use the generated corpus (tools/make_corpus.sh).
+MACLIB="$WIN/../macos/ThirdParty/pdfium-v8/lib/libpdfium.dylib"
+if [ "$(uname)" = Darwin ] && [ -f "$MACLIB" ]; then export READERDECK_PDFIUM="$MACLIB" READERDECK_CORPUS="$WIN/../testpdfs/generated"
+else echo "no PDFium for this machine: the PDF engine tests are skipped"; fi
 STEPS='set -e; cd "$1"; "$3" test tests/ReaderDeck.Tests -nologo -v q
 [ "$4" = --test ] || "$3" publish src/ReaderDeck.App/ReaderDeck.App.csproj -c Release -r win-x64 --self-contained true -p:PdfiumVariant=v8 -p:EnableWindowsTargeting=true -p:RuntimeFrameworkVersion="$5" -o "$2" -nologo -v q'
 DOTNET="$(command -v dotnet || true)"; [ -n "$DOTNET" ] || DOTNET="$HOME/.dotnet/dotnet"

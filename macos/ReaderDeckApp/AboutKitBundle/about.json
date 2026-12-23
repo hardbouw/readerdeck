@@ -34,6 +34,18 @@
   "copyrightYear": "2026",
   "changelog": [
    {
+    "version": "1.3",
+    "date": "December 2026",
+    "credit": "Hardus Bouwer",
+    "items": [
+     "Windows: links work, inside the document and to the web; ReaderDeck shows the address and asks before it opens your browser",
+     "Windows: documents open as tabs, which you can drag into order or move to a window of their own",
+     "Windows: undo and redo for markup, form filling, signatures and page changes",
+     "Windows: fit page, two pages side by side (with or without a cover) and full screen",
+     "Windows: pinch to zoom on a touchscreen or touchpad, scroll with one finger, and draw with a finger"
+    ]
+   },
+   {
     "version": "1.2",
     "date": "December 2026",
     "credit": "Hardus Bouwer",

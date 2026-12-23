@@ -38,32 +38,32 @@ public partial class MainWindow : Window
 {
     public static readonly RoutedCommand OpenCommand = new(), SaveCommand = new(), SaveAsCommand = new(), PrintCommand = new(),
         CloseCommand = new(), FindCommand = new(), FindNextCommand = new(), FindPreviousCommand = new(), ZoomInCommand = new(),
-        ZoomOutCommand = new(), ActualSizeCommand = new(), FitWidthCommand = new(), GoToPageCommand = new();
+        ZoomOutCommand = new(), ActualSizeCommand = new(), FitWidthCommand = new(), GoToPageCommand = new(),
+        UndoCommand = new(), RedoCommand = new(), BackCommand = new(), FitPageCommand = new(), FullScreenCommand = new(),
+        NewTabCommand = new(), NewWindowCommand = new();
 
-    private readonly DocumentModel _model = new();
     private readonly ObservableCollection<ThumbItem> _thumbs = [];
     private readonly HashSet<ThumbItem> _thumbWanted = [];
-    private bool _thumbPumping, _syncingThumbs, _syncingTool, _closingConfirmed;
-    private string _lastQuery = "";
+    private bool _thumbPumping, _syncingThumbs, _syncingTool, _closingConfirmed, _closing;
 
-    public DocumentModel Model => _model;
+    public MainWindow() : this(null) { }
 
-    public MainWindow()
+    /// <param name="first">A tab from another window, or null for an empty one.</param>
+    public MainWindow(DocTab? first)
     {
         InitializeComponent();
-        View.Model = _model;
         ThumbList.ItemsSource = _thumbs;
         SignatureList.ItemsSource = SignatureStore.Shared.Signatures;
         SignatureStore.Shared.Signatures.CollectionChanged += (_, _) => UpdateSignatureLabel();
         UpdateSignatureLabel();
 
-        foreach (var z in new[] { "Fit width", "Actual size", "50%", "75%", "100%", "125%", "150%", "200%", "300%", "400%" }) ZoomBox.Items.Add(z);
+        foreach (var z in new[] { "Fit width", "Fit page", "Actual size", "50%", "75%", "100%", "125%", "150%", "200%", "300%", "400%" }) ZoomBox.Items.Add(z);
 
         Bind(OpenCommand, (_, _) => Open_Click(this, new RoutedEventArgs()));
         Bind(SaveCommand, (_, _) => Save_Click(this, new RoutedEventArgs()));
         Bind(SaveAsCommand, (_, _) => SaveAs_Click(this, new RoutedEventArgs()));
         Bind(PrintCommand, (_, _) => Print_Click(this, new RoutedEventArgs()));
-        Bind(CloseCommand, (_, _) => Close());
+        Bind(CloseCommand, (_, _) => _ = CloseTabAsync(_tab));
         Bind(FindCommand, (_, _) => Find_Click(this, new RoutedEventArgs()));
         Bind(FindNextCommand, (_, _) => _model.NextHit());
         Bind(FindPreviousCommand, (_, _) => _model.PreviousHit());
@@ -71,11 +71,18 @@ public partial class MainWindow : Window
         Bind(ZoomOutCommand, (_, _) => _model.ZoomOut());
         Bind(ActualSizeCommand, (_, _) => _model.ActualSize());
         Bind(FitWidthCommand, (_, _) => _model.FitWidth());
+        Bind(FitPageCommand, (_, _) => _model.FitPage());
+        Bind(UndoCommand, (_, _) => _model.Undo());
+        Bind(RedoCommand, (_, _) => _model.Redo());
+        Bind(BackCommand, (_, _) => _model.GoBack());
+        Bind(FullScreenCommand, (_, _) => SetFullScreen(!IsFullScreen));
+        Bind(NewTabCommand, (_, _) => NewTab_Click(this, new RoutedEventArgs()));
+        Bind(NewWindowCommand, (_, _) => NewWindow_Click(this, new RoutedEventArgs()));
         Bind(GoToPageCommand, (_, _) => GoToPage_Click(this, new RoutedEventArgs()));
 
-        _model.PropertyChanged += OnModelChanged;
-        _model.LayoutChanged += RebuildSidebar;
-        _model.PagesChanged += OnPagesChanged;
+        TabStrip.ItemsSource = _tabs;
+        AddTab(first ?? new DocTab());
+        Activate(_tabs[0]);
 
         var s = AppSettings.Current;
         Width = s.WindowWidth;
@@ -83,9 +90,23 @@ public partial class MainWindow : Window
         if (s.WindowMaximized) WindowState = WindowState.Maximized;
         SetSidebarVisible(s.SidebarVisible);
         Drop += OnDrop;
-        Activated += (_, _) => UpdateDefaultStatus();  // back from Windows Settings
+        Activated += (_, _) => { LastActive = this; UpdateDefaultStatus(); };  // back from Windows Settings
+        SizeChanged += (_, _) => FitToolbar();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Tab || !Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
+            NextTab(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
+            e.Handled = true;
+        };
         Closing += OnClosing;
         UpdateAll();
+    }
+
+    /// <summary>A narrow window keeps what is used most; the rest is in the View menu.</summary>
+    private void FitToolbar()
+    {
+        ViewButtons.Visibility = ActualWidth >= 1230 ? Visibility.Visible : Visibility.Collapsed;
+        SearchArea.Width = ActualWidth >= 1080 ? 240 : 150;
     }
 
     private void Bind(RoutedCommand cmd, ExecutedRoutedEventHandler h) => CommandBindings.Add(new CommandBinding(cmd, h));
@@ -100,35 +121,30 @@ public partial class MainWindow : Window
     // ---------------------------------------------------------------- opening
 
     /// <summary>
-    /// Opens a file in this window when it is empty, otherwise in a new window.
-    /// A file that is already open is not opened twice: its window comes to the front.
+    /// Opens a file in this window: in the tab in front when that is empty, otherwise in a new one.
+    /// A file that is already open is not opened twice: its tab comes to the front.
     /// </summary>
-    public async void OpenFile(string path, bool newWindowIfBusy = true)
+    public async void OpenFile(string path)
     {
-        if (Showing(path) is { } open)
+        if (All.SelectMany(w => w._tabs, (w, t) => (w, t)).FirstOrDefault(x => x.t.Model.FilePath is { } p && FileIdentity.Same(p, path)) is { t: { } open } found)
         {
-            open.BringToFront();
+            found.w.Activate(open);
+            found.w.BringToFront();
             return;
         }
-        if (_model.State != LoadState.Empty && newWindowIfBusy)
+        if (_model.State != LoadState.Empty)
         {
-            var w = new MainWindow();
-            w.Show();
-            w.OpenFile(path, newWindowIfBusy: false);
-            return;
+            var t = new DocTab();
+            AddTab(t);
+            Activate(t);
         }
-        await _model.OpenAsync(path);
-        if (_model.State == LoadState.Ready) View.Focus();
-        else if (_model.State == LoadState.NeedsPassword) PasswordInput.Focus();
+        var tab = _tab;
+        await tab.Model.OpenAsync(path);
+        if (tab == _tab) FocusDocument();
     }
 
-    /// <summary>The window that has this file open (or is opening it), if any.</summary>
-    internal static MainWindow? Showing(string path) =>
-        Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w._model.FilePath is { } p && FileIdentity.Same(p, path));
-
-    /// <summary>An open window without a document, if any.</summary>
-    internal static MainWindow? Empty() =>
-        Application.Current.Windows.OfType<MainWindow>().FirstOrDefault(w => w._model.State == LoadState.Empty);
+    /// <summary>An open window that shows no document, if any.</summary>
+    internal static MainWindow? Empty() => All.FirstOrDefault(w => w._model.State == LoadState.Empty);
 
     /// <summary>Shows this window in front (restored if minimised).</summary>
     internal void BringToFront()
@@ -219,35 +235,19 @@ public partial class MainWindow : Window
         if (Ready) await Printing.PrintAsync(this, _model);
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-
-    private async void OnClosing(object? sender, CancelEventArgs e)
-    {
-        var s = AppSettings.Current;
-        s.WindowMaximized = WindowState == WindowState.Maximized;
-        if (WindowState == WindowState.Normal) { s.WindowWidth = Width; s.WindowHeight = Height; }
-        s.SidebarVisible = Sidebar.Visibility == Visibility.Visible;
-        _model.RememberPosition();
-        s.Save();
-        if (_closingConfirmed || !Ready) { await _model.CloseAsync(); return; }
-        _model.CommitPendingSignature();
-        if (!_model.IsDirty) { await _model.CloseAsync(); return; }
-        e.Cancel = true;
-        var r = MessageBox.Show(this, $"Save changes to “{_model.FileName}” before closing?", "ReaderDeck",
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
-        if (r == MessageBoxResult.Cancel) return;
-        if (r == MessageBoxResult.Yes && !await _model.SaveAsync()) return;
-        _closingConfirmed = true;
-        await _model.CloseAsync();
-        Close();
-    }
+    private void Close_Click(object sender, RoutedEventArgs e) => _ = CloseTabAsync(_tab);
 
     // ---------------------------------------------------------------- model -> UI
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (sender != _model) return;  // a tab in the background; its header follows by itself
         switch (e.PropertyName)
         {
+            case nameof(DocumentModel.UndoName): UpdateUndo(); break;
+            case nameof(DocumentModel.CanGoBack): BackMenu.IsEnabled = _model.CanGoBack; break;
+            case nameof(DocumentModel.Arrangement): UpdateArrangement(); break;
+            case nameof(DocumentModel.HoverAddress): StatusText.Text = _model.HoverAddress ?? StatusLine(); break;
             case nameof(DocumentModel.State): UpdateAll(); break;
             case nameof(DocumentModel.Title) or nameof(DocumentModel.IsDirty): UpdateTitle(); break;
             case nameof(DocumentModel.CurrentPage) or nameof(DocumentModel.PageCount): UpdatePage(); break;
@@ -272,11 +272,48 @@ public partial class MainWindow : Window
         UpdateWelcome();
         SyncTool();
         bool ready = Ready;
-        foreach (var c in new UIElement[] { SaveButton, PrintButton, PageBox, ZoomBox, SearchBox, Rail, PageMenu, SaveMenu, SaveAsMenu, PrintMenu, PropertiesMenu })
+        foreach (var c in new UIElement[] { SaveButton, PrintButton, PageBox, ZoomBox, SearchBox, Rail, PageMenu, SaveMenu, SaveAsMenu, PrintMenu, PropertiesMenu, FullScreenMenu, ViewButtons })
             c.IsEnabled = ready;
         AdobeMenu.IsEnabled = DocumentModel.AdobeReaderPath is not null && _model.FilePath is not null;
-        if (ready) RebuildSidebar();
+        UpdateUndo();
+        UpdateArrangement();
+        BackMenu.IsEnabled = _model.CanGoBack;
+        RebuildSidebar();
     }
+
+    private void UpdateUndo()
+    {
+        string? undo = Ready ? _model.UndoName : null, redo = Ready ? _model.RedoName : null;
+        UndoMenu.IsEnabled = UndoButton.IsEnabled = undo is not null;
+        RedoMenu.IsEnabled = RedoButton.IsEnabled = redo is not null;
+        UndoMenu.Header = undo is null ? "_Undo" : $"_Undo {undo}";
+        RedoMenu.Header = redo is null ? "_Redo" : $"_Redo {redo}";
+        UndoButton.ToolTip = (undo is null ? "Undo" : $"Undo {undo}") + " (Ctrl+Z)";
+        RedoButton.ToolTip = (redo is null ? "Redo" : $"Redo {redo}") + " (Ctrl+Y)";
+    }
+
+    private void UpdateArrangement()
+    {
+        var a = _model.Arrangement;
+        OnePageMenu.IsChecked = a == PageArrangement.Single;
+        TwoPagesMenu.IsChecked = a == PageArrangement.TwoPages;
+        CoverMenu.IsChecked = a == PageArrangement.TwoPagesCover;
+        TwoPagesButton.IsChecked = a != PageArrangement.Single;
+    }
+
+    private void Arrangement_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && Enum.TryParse<PageArrangement>(tag, out var a)) _model.Arrangement = a;
+        UpdateArrangement();
+    }
+
+    private void TwoPages_Click(object sender, RoutedEventArgs e) =>
+        _model.Arrangement = _model.Arrangement == PageArrangement.Single ? PageArrangement.TwoPages : PageArrangement.Single;
+
+    private void Undo_Click(object sender, RoutedEventArgs e) => _model.Undo();
+    private void Redo_Click(object sender, RoutedEventArgs e) => _model.Redo();
+    private void Back_Click(object sender, RoutedEventArgs e) => _model.GoBack();
+    private void FitPage_Click(object sender, RoutedEventArgs e) => _model.FitPage();
 
     private void UpdateTitle() =>
         Title = _model.State == LoadState.Empty ? "ReaderDeck" : $"{(_model.IsDirty ? "• " : "")}{_model.Title} — ReaderDeck";
@@ -367,16 +404,18 @@ public partial class MainWindow : Window
                 rb.IsChecked = rb.Tag as string == (_model.Tool == Tool.Signature ? "-" : _model.Tool.ToString());
         }
         finally { _syncingTool = false; }
-        StatusText.Text = _model.Tool switch
+        StatusText.Text = StatusLine();
+    }
+
+    private string StatusLine() => _model.Tool switch
         {
             Tool.Signature => "Click on the page where the signature goes.",
             Tool.Note => "Click on the page to add a note.",
             Tool.Text => "Click on the page where the text should start.",
-            Tool.Ink => "Draw on the page with the mouse or pen.",
+            Tool.Ink => "Draw on the page with the mouse, pen or a finger.",
             Tool.Highlight or Tool.Underline or Tool.StrikeOut => "Drag over text to mark it.",
             _ => _model.Status ?? "",
         };
-    }
 
     private void UpdateSignatureLabel() =>
         ManageSignaturesLabel.Text = SignatureStore.Shared.Signatures.Count == 0 ? "New signature" : "Manage";
@@ -507,16 +546,16 @@ public partial class MainWindow : Window
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { SearchBox.Clear(); _model.ClearSearch(); _lastQuery = ""; View.Focus(); return; }
+        if (e.Key == Key.Escape) { SearchBox.Clear(); _model.ClearSearch(); _tab.LastQuery = ""; View.Focus(); return; }
         if (e.Key != Key.Enter) return;
         var q = SearchBox.Text.Trim();
         if (q.Length == 0) { _model.ClearSearch(); return; }
-        if (q == _lastQuery && _model.SearchHits.Count > 0)
+        if (q == _tab.LastQuery && _model.SearchHits.Count > 0)
         {
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) _model.PreviousHit(); else _model.NextHit();
             return;
         }
-        _lastQuery = q;
+        _tab.LastQuery = q;
         _model.RunSearch(q);
         if (Sidebar.Visibility == Visibility.Visible) SearchTab.IsSelected = true;
     }
@@ -559,8 +598,8 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- navigation & zoom
 
-    private void PrevPage_Click(object sender, RoutedEventArgs e) => _model.GoTo(_model.CurrentPage - 1);
-    private void NextPage_Click(object sender, RoutedEventArgs e) => _model.GoTo(_model.CurrentPage + 1);
+    private void PrevPage_Click(object sender, RoutedEventArgs e) => View.StepPage(-1);
+    private void NextPage_Click(object sender, RoutedEventArgs e) => View.StepPage(1);
 
     private void PageBox_KeyDown(object sender, KeyEventArgs e)
     {
@@ -608,6 +647,7 @@ public partial class MainWindow : Window
     private void ApplyZoomText(string s)
     {
         if (s == "Fit width") _model.FitWidth();
+        else if (s == "Fit page") _model.FitPage();
         else if (s == "Actual size") _model.ActualSize();
         else if (double.TryParse(s.Trim().TrimEnd('%'), NumberStyles.Float, CultureInfo.CurrentCulture, out var z) && z > 0) _model.Zoom = z / 100;
     }
@@ -772,11 +812,13 @@ public partial class MainWindow : Window
 
     private void Shortcuts_Click(object sender, RoutedEventArgs e) =>
         MessageBox.Show(this,
-            "Ctrl+O  Open\nCtrl+S  Save\nCtrl+Shift+S  Save a copy\nCtrl+P  Print\nCtrl+W  Close\n\n" +
-            "Ctrl+F  Find   F3 / Shift+F3  Next / previous match\nCtrl+G  Go to page\nPage Up / Page Down, Home / End  Navigate\n\n" +
-            "Ctrl + mouse wheel, Ctrl+ / Ctrl-  Zoom\nCtrl+0  Actual size   Ctrl+2  Fit width\n\n" +
-            "Ctrl+C  Copy selected text   Ctrl+A  Select all text on the page\nEsc  Back to the Select tool\n\n" +
+            "Ctrl+O  Open   Ctrl+T  New tab   Ctrl+N  New window\nCtrl+Tab / Ctrl+Shift+Tab  Next / previous tab   Ctrl+W  Close tab\n" +
+            "Ctrl+S  Save   Ctrl+Shift+S  Save a copy   Ctrl+P  Print\n\n" +
+            "Ctrl+Z  Undo   Ctrl+Y  Redo\nCtrl+C  Copy selected text   Ctrl+A  Select all text on the page\nEsc  Back to the Select tool\n\n" +
+            "Ctrl+F  Find   F3 / Shift+F3  Next / previous match\nCtrl+G  Go to page   Alt+Left  Back after following a link\nPage Up / Page Down, Home / End  Navigate\n\n" +
+            "Ctrl + mouse wheel, Ctrl+ / Ctrl-  Zoom\nCtrl+0  Actual size   Ctrl+1  Fit page   Ctrl+2  Fit width\nF11  Full screen (Esc leaves it)\n\n" +
             "Forms: click a field, type; Tab moves to the next field; Ctrl+V pastes.\n" +
-            "Signature: Enter places it, Esc / Delete removes it.",
+            "Signature: Enter places it, Esc / Delete removes it.\n\n" +
+            "Touch: one finger scrolls, two fingers zoom; hold for the menu.",
             "Keyboard shortcuts", MessageBoxButton.OK, MessageBoxImage.Information);
 }

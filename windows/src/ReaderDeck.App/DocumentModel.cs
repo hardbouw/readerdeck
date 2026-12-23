@@ -10,6 +10,9 @@ namespace ReaderDeck.App;
 
 public enum Tool { Select, Highlight, Underline, StrikeOut, Ink, Note, Text, Signature }
 
+/// <summary>What the zoom follows when the window changes size.</summary>
+public enum FitMode { None, Width, Page }
+
 public enum LoadState { Empty, Loading, NeedsPassword, UnsupportedSecurity, Failed, Ready }
 
 /// <summary>Text selection: char indices on one page.</summary>
@@ -18,6 +21,9 @@ public readonly record struct TextSelection(int Page, int Anchor, int Focus)
     public int Start => Math.Min(Anchor, Focus);
     public int Count => Math.Abs(Focus - Anchor) + 1;
 }
+
+/// <summary>Where to scroll: a page, a rectangle on it to bring into view, or a height on it to put at the top.</summary>
+public readonly record struct ScrollTarget(int Page, Rect? Rect = null, double? Top = null);
 
 /// <summary>A placed-but-not-yet-written signature (movable, resizable overlay).</summary>
 public sealed record PendingSignature(Signature Signature, int Page, Rect Rect);
@@ -42,8 +48,9 @@ public sealed class DocumentModel : INotifyPropertyChanged
     /// <summary>Selection, search hits, pending signature changed: redraw overlays.</summary>
     public event Action? OverlaysChanged;
     /// <summary>Scroll so that the page (and optionally a display rect on it) is visible.</summary>
-    public event Action<int, Rect?>? ScrollRequested;
-    public event Action? FitWidthRequested;
+    public event Action<ScrollTarget>? ScrollRequested;
+    /// <summary>A clicked link goes to the web (or nowhere ReaderDeck can go): the window asks or explains.</summary>
+    public event Action<PdfLink>? WebLinkClicked;
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
@@ -60,6 +67,9 @@ public sealed class DocumentModel : INotifyPropertyChanged
     private string _message = "";
     private string _title = "ReaderDeck";
     private double _zoom = 1.0;
+    private FitMode _fit;
+    private PageArrangement _arrangement;
+    private string? _hoverAddress;
     private int _currentPage;
     private Tool _tool = Tool.Select;
     private bool _isDirty, _isSearching;
@@ -75,7 +85,12 @@ public sealed class DocumentModel : INotifyPropertyChanged
     public LoadState State { get => _state; private set => Set(ref _state, value); }
     public string Message { get => _message; private set => Set(ref _message, value); }
     public string Title { get => _title; private set => Set(ref _title, value); }
-    public double Zoom { get => _zoom; set => Set(ref _zoom, Math.Clamp(value, 0.1, 8)); }
+    /// <summary>Choosing a zoom ends "fit width" and "fit page".</summary>
+    public double Zoom { get => _zoom; set { Fit = FitMode.None; SetFittedZoom(value); } }
+    public FitMode Fit { get => _fit; private set => Set(ref _fit, value); }
+    public PageArrangement Arrangement { get => _arrangement; set => Set(ref _arrangement, value); }
+    /// <summary>The web address under the mouse, for the status bar.</summary>
+    public string? HoverAddress { get => _hoverAddress; set => Set(ref _hoverAddress, value); }
     public int CurrentPage { get => _currentPage; set { Set(ref _currentPage, value); Raise(nameof(PageLabel)); } }
     public Tool Tool { get => _tool; private set => Set(ref _tool, value); }
     public bool IsDirty { get => _isDirty; private set => Set(ref _isDirty, value); }
@@ -98,6 +113,9 @@ public sealed class DocumentModel : INotifyPropertyChanged
     // ---------------------------------------------------------------- serial queue
 
     private Task _tail = Task.CompletedTask;
+
+    /// <summary>Queued work has not finished yet.</summary>
+    public bool IsBusy => !_tail.IsCompleted;
 
     /// <summary>Runs <paramref name="work"/> on the UI thread after all previously enqueued work.</summary>
     public void Enqueue(Func<Task> work)
@@ -134,6 +152,9 @@ public sealed class DocumentModel : INotifyPropertyChanged
         switch (result)
         {
             case OpenResult.Ok:
+                _history.Clear();
+                _known = null;
+                _form = null;
                 await LoadDocumentInfoAsync();
                 State = LoadState.Ready;
                 AppSettings.Current.NoteRecent(FilePath);
@@ -157,9 +178,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
     private async Task LoadDocumentInfoAsync()
     {
         PageSizes = await Engine.PageSizesAsync();
-        _transforms.Clear();
-        _fields.Clear();
-        _thumbs.Clear();
+        ForgetPages();
         FormType = await Engine.FormTypeAsync();
         IsSigned = await Engine.IsSignedAsync();
         Outline = await Engine.OutlineAsync();
@@ -180,12 +199,14 @@ public sealed class DocumentModel : INotifyPropertyChanged
     {
         if (FilePath is null || AppSettings.Current.PositionOf(FilePath) is not { } pos) return;
         Zoom = pos.Zoom;
+        Arrangement = (PageArrangement)pos.Arrangement;
+        if (pos.Fit != 0) SetFit((FitMode)pos.Fit);
         GoTo(pos.Page);
     }
 
     public void RememberPosition()
     {
-        if (FilePath is not null && State == LoadState.Ready) AppSettings.Current.RememberPosition(FilePath, CurrentPage, Zoom);
+        if (FilePath is not null && State == LoadState.Ready) AppSettings.Current.RememberPosition(FilePath, CurrentPage, Zoom, (int)Fit, (int)Arrangement);
     }
 
     // ---------------------------------------------------------------- coordinates
@@ -223,11 +244,162 @@ public sealed class DocumentModel : INotifyPropertyChanged
 
     private void MarkDirty(IReadOnlyCollection<int> pages) => PagesChanged?.Invoke(pages);
 
+    /// <summary>The content of these pages changed.</summary>
     private void PagesEdited(params int[] pages)
     {
-        foreach (var p in pages) { _thumbs.Remove(p); _fields.Remove(p); }
-        IsDirty = true;
+        foreach (var p in pages) { _thumbs.Remove(p); _fields.Remove(p); _links.Remove(p); }
+        UpdateDirty();
         MarkDirty(pages);
+    }
+
+    private void UpdateDirty() => IsDirty = !_history.IsSaved || _form is { Touched: true };
+
+    private void ForgetPages()
+    {
+        _transforms.Clear();
+        _fields.Clear();
+        _links.Clear();
+        _thumbs.Clear();
+    }
+
+    // ---------------------------------------------------------------- undo & redo
+
+    private readonly UndoHistory<(DocumentSnapshot Doc, int Page)> _history = new(s => s.Doc.Size);
+    /// <summary>The current state, when nothing changed since it was recorded.</summary>
+    private DocumentSnapshot? _known;
+
+    /// <summary>
+    /// A form field being filled in. The whole visit to a field is one undo step; inside it, PDFium
+    /// undoes the typing itself.
+    /// </summary>
+    private sealed class FormEdit(int page, DocumentSnapshot? before, string values)
+    {
+        public int Page { get; } = page;
+        public DocumentSnapshot? Before { get; } = before;
+        public string Values { get; } = values;
+        /// <summary>Something was typed or clicked that may have changed a value.</summary>
+        public bool Touched { get; set; }
+        /// <summary>
+        /// Count it as changed without comparing: a button can run a script that changes any page, and a
+        /// list can have more than one line chosen while its value shows only the first.
+        /// </summary>
+        public bool Certain { get; set; }
+    }
+    private FormEdit? _form;
+
+    public string? UndoName => _form is { Touched: true } ? "form filling" : _history.UndoName;
+    public string? RedoName => _history.RedoName;
+    private void UndoChanged() { Raise(nameof(UndoName)); UpdateDirty(); }
+
+    /// <summary>The state before an edit; null when PDFium cannot write it (then the edit cannot be undone).</summary>
+    private async Task<DocumentSnapshot?> SnapshotAsync(bool endFormEditing)
+    {
+        if (_known is not null) return _known;
+        try { return _known = await Engine.SnapshotAsync(untouched: _history.StateId == 0, endFormEditing); }
+        catch (PdfEngineException) { return null; }
+    }
+
+    private void Record(string name, int page, DocumentSnapshot? before)
+    {
+        _known = null;
+        if (before is null) _history.Forget(); else _history.Record(name, (before, page));
+        UndoChanged();
+    }
+
+    /// <summary>Makes one undoable edit. When it fails, the document goes back to how it was.</summary>
+    private async Task EditAsync(string name, int page, Func<Task> edit)
+    {
+        await EndFormEditAsync();
+        var before = await SnapshotAsync(endFormEditing: true);
+        try { await edit(); }
+        catch when (before is not null)
+        {
+            await Engine.RestoreAsync(before);
+            throw;
+        }
+        Record(name, page, before);
+    }
+
+    private async Task<string> FormValuesAsync(int page) =>
+        string.Join('\n', (await Engine.ListFormFieldsAsync(page)).Select(f => $"{f.Name}={f.Value}={f.IsChecked}"));
+
+    /// <summary>Remembers the state before a field is changed.</summary>
+    private async Task BeginFormEditAsync(int page, bool endFormEditing)
+    {
+        if (_form is not null) return;
+        _form = new FormEdit(page, await SnapshotAsync(endFormEditing), await FormValuesAsync(page));
+    }
+
+    /// <summary>Makes what was done in the field one undo step, when it changed anything.</summary>
+    private async Task EndFormEditAsync(bool leaveField = true)
+    {
+        if (leaveField)
+        {
+            if (_focusedPage is not null || _form is not null) await Engine.KillFormFocusAsync();
+            _focusedPage = null;
+        }
+        if (_form is not { } f) return;
+        // XFA fields are not in the list of values, so there a touched field counts as changed
+        bool changed = f.Certain || (f.Touched && FormType != FormType.AcroForm) || await FormValuesAsync(f.Page) != f.Values;
+        _form = null;
+        if (changed) Record("form filling", f.Page, f.Before);
+        else UndoChanged();
+        if (changed || f.Touched) PagesEdited(f.Page);
+    }
+
+    public void Undo() => Step(redo: false);
+    public void Redo() => Step(redo: true);
+
+    private void Step(bool redo)
+    {
+        if (_pending is not null) { if (!redo) DiscardPendingSignature(); return; }
+        Enqueue(async () =>
+        {
+            if (State != LoadState.Ready) return;
+            if (_form is { Touched: true } && _focusedPage is { } fp && await Engine.FormUndoAsync(fp, redo))
+            {
+                MarkDirty([fp]);
+                return;
+            }
+            await EndFormEditAsync();
+            if ((redo ? _history.RedoName : _history.UndoName) is null) { Status = redo ? "Nothing to redo." : "Nothing to undo."; return; }
+            var (target, page) = _history.Peek(redo);
+            var now = await SnapshotAsync(endFormEditing: true) ?? throw new PdfEngineException("This change can't be undone.");
+            await Engine.RestoreAsync(target);
+            var name = _history.Moved(redo, (now, page));
+            _known = target;
+            ClearSelection();
+            await ReloadPagesAsync();
+            UndoChanged();
+            GoToIfHidden?.Invoke(Math.Clamp(page, 0, Math.Max(0, PageCount - 1)));
+            Status = $"{(redo ? "Redone" : "Undone")}: {name}.";
+        });
+    }
+
+    /// <summary>Asks the view to show a page unless it is already on screen.</summary>
+    public event Action<int>? GoToIfHidden;
+
+    /// <summary>Reads the pages again after undo or a page tool. Keeps the layout when no page changed its size.</summary>
+    private async Task ReloadPagesAsync(bool rebuild = false)
+    {
+        var sizes = await Engine.PageSizesAsync();
+        var outline = await Engine.OutlineAsync();
+        // from here on without awaiting: the view must never see new sizes with its old pages
+        rebuild |= !sizes.AsSpan().SequenceEqual(PageSizes);
+        PageSizes = sizes;
+        Outline = outline;
+        ForgetPages();
+        Raise(nameof(Outline));
+        if (!rebuild)
+        {
+            MarkDirty(Enumerable.Range(0, PageCount).ToArray());
+            return;
+        }
+        ClearSearch();
+        CurrentPage = Math.Min(CurrentPage, Math.Max(0, PageCount - 1));
+        Raise(nameof(PageCount));
+        Raise(nameof(PageLabel));
+        LayoutChanged?.Invoke();
     }
 
     private readonly Dictionary<int, BitmapSource> _thumbs = new();
@@ -273,18 +445,75 @@ public sealed class DocumentModel : INotifyPropertyChanged
 
     // ---------------------------------------------------------------- navigation & zoom
 
-    public void GoTo(int page, Rect? rect = null)
+    public void GoTo(int page, Rect? rect = null) => GoTo(new ScrollTarget(page, rect));
+
+    private void GoTo(ScrollTarget target)
     {
         if (PageCount == 0) return;
-        int p = Math.Clamp(page, 0, PageCount - 1);
+        int p = Math.Clamp(target.Page, 0, PageCount - 1);
         CurrentPage = p;
-        ScrollRequested?.Invoke(p, rect);
+        ScrollRequested?.Invoke(target with { Page = p });
     }
 
     public void ZoomIn() => Zoom *= 1.25;
     public void ZoomOut() => Zoom /= 1.25;
     public void ActualSize() => Zoom = 1;
-    public void FitWidth() => FitWidthRequested?.Invoke();
+    public void FitWidth() => SetFit(FitMode.Width);
+    public void FitPage() => SetFit(FitMode.Page);
+
+    public void SetFit(FitMode mode)
+    {
+        _fit = mode;
+        Raise(nameof(Fit));  // also when it was on already: the current page may have another size
+    }
+
+    /// <summary>The zoom the view worked out for <see cref="Fit"/>.</summary>
+    internal void SetFittedZoom(double value) => Set(ref _zoom, Math.Clamp(value, 0.1, 8), nameof(Zoom));
+
+    // ---------------------------------------------------------------- links
+
+    private readonly Dictionary<int, List<(Rect Rect, PdfLink Link)>> _links = new();
+    private readonly Stack<ScrollTarget> _back = new();
+
+    public bool LinksLoaded(int page) => _links.ContainsKey(page);
+
+    public async Task LoadLinksAsync(int page)
+    {
+        if (_links.ContainsKey(page) || State != LoadState.Ready) return;
+        _links[page] = [];
+        var t = await TransformAsync(page);
+        _links[page] = (await Engine.LinksAsync(page)).Select(l => (ToDisplay(page, t, l.Rect), l)).ToList();
+    }
+
+    /// <summary>The link under a display point. A form field on top of it wins.</summary>
+    public PdfLink? LinkAt(int page, Point display)
+    {
+        if (CachedFields(page)?.Any(f => f.Rect.Contains(display)) == true) return null;
+        return _links.GetValueOrDefault(page)?.LastOrDefault(l => l.Rect.Contains(display)).Link;
+    }
+
+    /// <param name="link">The clicked link.</param>
+    /// <param name="from">What the view shows now, for <see cref="GoBack"/>.</param>
+    public void Follow(PdfLink link, ScrollTarget from) => Enqueue(async () =>
+    {
+        ClearSelection();
+        if (link.Page is not { } page) { WebLinkClicked?.Invoke(link); return; }
+        if (page >= PageCount) return;
+        double? top = link.Top is { } y ? (await ToDisplayAsync(page, new PdfRect(link.Rect.Left, y, link.Rect.Left, y))).Top : null;
+        _back.Push(from);
+        Raise(nameof(CanGoBack));
+        GoTo(new ScrollTarget(page, null, top));
+    });
+
+    public bool CanGoBack => _back.Count > 0;
+
+    /// <summary>Back to where the last link was clicked.</summary>
+    public void GoBack()
+    {
+        if (!_back.TryPop(out var t)) return;
+        Raise(nameof(CanGoBack));
+        GoTo(t);
+    }
 
     // ---------------------------------------------------------------- forms & selection
 
@@ -307,21 +536,22 @@ public sealed class DocumentModel : INotifyPropertyChanged
             switch (Tool)
             {
                 case Tool.Select:
-                    if (FormType != FormType.None && await Engine.FieldAtAsync(page, pt) is not null)
+                    // a click in the open list of a drop-down lies outside the field, but belongs to it
+                    bool stays = _focusedPage is not null && await Engine.StaysInFocusedFieldAsync(page, pt);
+                    var field = FormType == FormType.None ? null : await Engine.FieldAtAsync(page, pt);
+                    if (field is not null || stays)
                     {
                         ClearSelection();
+                        if (!stays) await EndFormEditAsync();
+                        await BeginFormEditAsync(page, endFormEditing: !stays);
+                        _form!.Certain |= field is FieldType.PushButton or FieldType.ListBox;
                         await Engine.FormMouseAsync(page, FormMouse.Move, pt);
                         await Engine.FormMouseAsync(page, clickCount >= 2 ? FormMouse.DoubleClick : FormMouse.Down, pt);
                         _formMouseActive = true;
                         MarkDirty([page]);
                         return;
                     }
-                    if (_focusedPage is { } fp)
-                    {
-                        await Engine.KillFormFocusAsync();
-                        _focusedPage = null;
-                        PagesEdited(fp);  // the field's value may have been committed
-                    }
+                    await EndFormEditAsync();
                     await BeginSelectionAsync(page, pt);
                     break;
                 case Tool.Highlight or Tool.Underline or Tool.StrikeOut:
@@ -358,6 +588,14 @@ public sealed class DocumentModel : INotifyPropertyChanged
                 _formMouseActive = false;
                 await Engine.FormMouseAsync(page, FormMouse.Up, pt);
                 await RefreshFocusAsync();
+                if (_form is { Touched: false } f && (f.Certain || await FormValuesAsync(f.Page) != f.Values))
+                {
+                    f.Touched = true;
+                    // a ticked box is a step of its own; a text field or list stays open for more
+                    if (await Engine.FieldAtAsync(page, pt) is FieldType.CheckBox or FieldType.RadioButton or FieldType.PushButton)
+                        await EndFormEditAsync(leaveField: false);
+                    UndoChanged();
+                }
                 PagesEdited(page);
                 return;
             }
@@ -366,7 +604,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
                 var rects = await Engine.TextRectsAsync(sel.Page, sel.Start, sel.Count);
                 if (rects.Count > 0)
                 {
-                    await Engine.AddMarkupAsync(kind, sel.Page, rects);
+                    await EditAsync(MarkupName(kind), sel.Page, () => Engine.AddMarkupAsync(kind, sel.Page, rects));
                     PagesEdited(sel.Page);
                 }
                 ClearSelection();
@@ -382,6 +620,13 @@ public sealed class DocumentModel : INotifyPropertyChanged
         _ => null,
     };
 
+    private static string MarkupName(MarkupKind k) => k switch
+    {
+        MarkupKind.Highlight => "highlight",
+        MarkupKind.Underline => "underline",
+        _ => "strike out",
+    };
+
     /// <summary>Applies highlight / underline / strike-out to the current selection.</summary>
     public void MarkupSelection(MarkupKind kind)
     {
@@ -390,7 +635,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
         {
             var rects = await Engine.TextRectsAsync(sel.Page, sel.Start, sel.Count);
             if (rects.Count == 0) return;
-            await Engine.AddMarkupAsync(kind, sel.Page, rects);
+            await EditAsync(MarkupName(kind), sel.Page, () => Engine.AddMarkupAsync(kind, sel.Page, rects));
             ClearSelection();
             PagesEdited(sel.Page);
         });
@@ -444,11 +689,14 @@ public sealed class DocumentModel : INotifyPropertyChanged
         Enqueue(async () =>
         {
             if (await Engine.FocusedPageAsync() is not { } p) { _focusedPage = null; return; }
+            await BeginFormEditAsync(p, endFormEditing: false);
             bool handled = await Engine.FormKeyAsync(p, key);
             await RefreshFocusAsync();
-            if (handled && key is FormKey.Backspace or FormKey.Delete or FormKey.Enter) PagesEdited(p);
-            else MarkDirty([p]);
-            if (key == FormKey.Tab && _focusedPage is { } np && np != p) { PagesEdited(p); MarkDirty([np]); }
+            if (handled && key is FormKey.Backspace or FormKey.Delete or FormKey.Enter) Touch(p);
+            // Tab wrote the value of the field it left
+            if (key == FormKey.Tab) await EndFormEditAsync(leaveField: false);
+            MarkDirty([p]);
+            if (_focusedPage is { } np && np != p) MarkDirty([np]);
         });
     }
 
@@ -457,19 +705,20 @@ public sealed class DocumentModel : INotifyPropertyChanged
         Enqueue(async () =>
         {
             if (await Engine.FocusedPageAsync() is not { } p) { _focusedPage = null; return; }
-            if (await Engine.FormTypeTextAsync(p, text)) PagesEdited(p);
+            await BeginFormEditAsync(p, endFormEditing: false);
+            if (await Engine.FormTypeTextAsync(p, text)) Touch(p);
         });
+    }
+
+    private void Touch(int page)
+    {
+        if (_form is { Touched: false } f) { f.Touched = true; UndoChanged(); }
+        PagesEdited(page);
     }
 
     public void LeaveForm()
     {
-        if (_focusedPage is not { } fp) return;
-        Enqueue(async () =>
-        {
-            await Engine.KillFormFocusAsync();
-            _focusedPage = null;
-            PagesEdited(fp);
-        });
+        if (_focusedPage is not null) Enqueue(() => EndFormEditAsync());
     }
 
     // ---------------------------------------------------------------- annotations & stamps
@@ -481,7 +730,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
             var s = DisplaySize(page);
             var t = await TransformAsync(page);
             var pageStrokes = strokes.Select(st => (IReadOnlyList<PdfPoint>)st.Select(p => t.ToPage(p.X / s.Width, p.Y / s.Height)).ToList()).ToList();
-            await Engine.AddInkAsync(page, pageStrokes);
+            await EditAsync("drawing", page, () => Engine.AddInkAsync(page, pageStrokes));
             PagesEdited(page);
         });
     }
@@ -490,7 +739,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
     {
         Enqueue(async () =>
         {
-            await Engine.AddNoteAsync(page, await ToPageAsync(page, display), text);
+            await EditAsync("note", page, async () => await Engine.AddNoteAsync(page, await ToPageAsync(page, display), text));
             PagesEdited(page);
         });
     }
@@ -501,7 +750,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
         {
             // click point = top-left of the text; the first baseline is ~0.8 font size lower
             var pt = await ToPageAsync(page, new Point(display.X, display.Y + fontSize * 0.8));
-            await Engine.AddTextAsync(page, text, pt, fontSize);
+            await EditAsync("add text", page, () => Engine.AddTextAsync(page, text, pt, fontSize));
             PagesEdited(page);
         });
     }
@@ -573,7 +822,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
         {
             var a = await ToPageAsync(p.Page, p.Rect.TopLeft);
             var b = await ToPageAsync(p.Page, p.Rect.BottomRight);
-            await Engine.AddImageAsync(p.Page, w, h, bgra, PdfRect.FromCorners(a.X, a.Y, b.X, b.Y));
+            await EditAsync("signature", p.Page, () => Engine.AddImageAsync(p.Page, w, h, bgra, PdfRect.FromCorners(a.X, a.Y, b.X, b.Y)));
             PagesEdited(p.Page);
         });
     }
@@ -598,7 +847,7 @@ public sealed class DocumentModel : INotifyPropertyChanged
     {
         Enqueue(async () =>
         {
-            await Engine.RemoveAnnotationAsync(page, index);
+            await EditAsync("delete annotation", page, () => Engine.RemoveAnnotationAsync(page, index));
             PagesEdited(page);
         });
     }
@@ -683,25 +932,25 @@ public sealed class DocumentModel : INotifyPropertyChanged
 
     // ---------------------------------------------------------------- page tools
 
-    public void Rotate(int page, int quarterTurns) => Structural(() => Engine.RotatePageAsync(page, quarterTurns));
+    public void Rotate(int page, int quarterTurns) => Structural("rotate page", page, () => Engine.RotatePageAsync(page, quarterTurns));
 
-    public void DeletePage(int page) => Structural(() => Engine.DeletePageAsync(page));
+    public void DeletePage(int page) => Structural("delete page", page, () => Engine.DeletePageAsync(page));
 
     public void MovePage(int page, int delta)
     {
         int dest = page + delta;
         if (dest < 0 || dest >= PageCount) return;
-        Structural(async () => { await Engine.MovePagesAsync([page], dest); CurrentPage = dest; });
+        Structural("move page", page, async () => { await Engine.MovePagesAsync([page], dest); CurrentPage = dest; });
     }
 
     public void InsertBlankPage(int after)
     {
         var size = after >= 0 && after < PageCount ? PageSizes[after] : new PdfSize(595.28, 841.89);
-        Structural(() => Engine.InsertBlankPageAsync(after + 1, size.Width, size.Height));
+        Structural("insert blank page", after + 1, () => Engine.InsertBlankPageAsync(after + 1, size.Width, size.Height));
     }
 
     public void InsertPages(string file, int after) =>
-        Structural(async () =>
+        Structural("insert pages", after + 1, async () =>
         {
             var data = await File.ReadAllBytesAsync(file);
             int n = await Engine.ImportPagesAsync(data, at: after + 1);
@@ -716,26 +965,15 @@ public sealed class DocumentModel : INotifyPropertyChanged
             Status = $"Extracted to {Path.GetFileName(target)}.";
         });
 
-    private void Structural(Func<Task> op)
+    private void Structural(string name, int page, Func<Task> op)
     {
         CommitPendingSignature();
         Enqueue(async () =>
         {
-            await op();
+            await EditAsync(name, page, op);
             ClearSearch();
             ClearSelection();
-            _focusedPage = null;
-            PageSizes = await Engine.PageSizesAsync();
-            _transforms.Clear();
-            _fields.Clear();
-            _thumbs.Clear();
-            Outline = await Engine.OutlineAsync();
-            CurrentPage = Math.Min(CurrentPage, Math.Max(0, PageCount - 1));
-            IsDirty = true;
-            Raise(nameof(PageCount));
-            Raise(nameof(Outline));
-            Raise(nameof(PageLabel));
-            LayoutChanged?.Invoke();
+            await ReloadPagesAsync(rebuild: true);
         });
     }
 
@@ -752,10 +990,10 @@ public sealed class DocumentModel : INotifyPropertyChanged
         await FinishPendingEditsAsync();
         try
         {
-            await Engine.KillFormFocusAsync();
-            _focusedPage = null;
+            await EndFormEditAsync();
             await Engine.SaveToFileAsync(dest, incremental: IsSigned);
-            IsDirty = false;
+            _history.MarkSaved();
+            UpdateDirty();
             if (target is not null)
             {
                 FilePath = Path.GetFullPath(target);

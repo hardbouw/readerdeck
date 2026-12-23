@@ -21,7 +21,7 @@ public partial class App : Application
         {
             var sw = new MainWindow { Width = 1280, Height = 860, WindowState = WindowState.Normal };
             sw.Show();
-            if (files.Count > 0) sw.OpenFile(files[0], newWindowIfBusy: false);
+            if (files.Count > 0) sw.OpenFile(files[0]);
             Snapshot.Run(sw, e.Args, shot);
             return;
         }
@@ -43,23 +43,15 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Files from the command line or a later launch, each in an empty or new window.
-    /// A file that is already open is not opened twice: its window comes to the front.
-    /// No files: an empty window.
+    /// Files from the command line or a later launch: tabs in the window used last. No files: an
+    /// empty window.
     /// </summary>
     private static void ShowFiles(string[] files)
     {
-        if (files.Length == 0)
-        {
-            (DocWindow.Empty() ?? new DocWindow()).BringToFront();
-            return;
-        }
-        foreach (var f in files)
-        {
-            var w = DocWindow.Showing(f) ?? DocWindow.Empty() ?? new DocWindow();
-            w.BringToFront();
-            w.OpenFile(f, newWindowIfBusy: false);
-        }
+        var w = files.Length == 0 ? DocWindow.Empty() : DocWindow.LastActive;
+        w ??= new DocWindow();
+        w.BringToFront();
+        foreach (var f in files) w.OpenFile(f);
     }
 
     /// <summary>Canvas / card / divider colours that suit the Windows light or dark app theme.</summary>

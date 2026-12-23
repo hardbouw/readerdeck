@@ -65,11 +65,8 @@ internal static class Snapshot
         }
         try
         {
-            // real screen pixels: bring the window to the front for a moment
-            w.Topmost = true;
-            w.Activate();
             await Task.Delay(700);
-            CaptureScreen(new WindowInteropHelper(w).Handle, outPath);
+            CaptureWindow(new WindowInteropHelper(w).Handle, outPath);
         }
         catch (Exception e) { File.WriteAllText(outPath + ".error.txt", e.ToString()); }
         w.DiscardOnClose();
@@ -83,10 +80,10 @@ internal static class Snapshot
     /// </summary>
     private static async Task RunScript(MainWindow w, string script, string log)
     {
-        var v = w.View;
-        var m = w.Model;
         foreach (var step in script.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
+            var v = w.View;  // of the tab in front
+            var m = w.Model;
             int c = step.IndexOf(':');
             string op = c < 0 ? step : step[..c], arg = c < 0 ? "" : step[(c + 1)..];
             double[] N() => arg.Split(',').Select(s => double.Parse(s, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
@@ -122,6 +119,14 @@ internal static class Snapshot
                     break;
                 }
                 case "save": await m.SaveAsync(arg); break;
+                case "undo": m.Undo(); break;
+                case "redo": m.Redo(); break;
+                case "fit": m.SetFit(Enum.Parse<FitMode>(arg)); break;
+                case "pages": m.Arrangement = Enum.Parse<PageArrangement>(arg); break;
+                case "full": w.SetFullScreen(arg == "on"); await Task.Delay(400); break;
+                case "back": m.GoBack(); break;
+                case "shot": await Task.Delay(700); CaptureWindow(new WindowInteropHelper(w).Handle, arg); break;
+                case "open": w.OpenFile(arg); await Task.Delay(900); break;
                 case "wait": await Task.Delay(int.Parse(arg)); break;
                 case "page": m.GoTo(int.Parse(arg) - 1); break;
                 case "rotate": m.Rotate(int.Parse(arg) - 1, 1); break;
@@ -132,7 +137,7 @@ internal static class Snapshot
                     var about = new HBit.AboutKit.AboutWindow(typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "") { Owner = w, Topmost = true };
                     about.Show();
                     await Task.Delay(900);
-                    CaptureScreen(new WindowInteropHelper(about).Handle, arg);
+                    CaptureWindow(new WindowInteropHelper(about).Handle, arg);
                     about.Close();
                     break;
                 }
@@ -151,13 +156,11 @@ internal static class Snapshot
             }
             await m.DrainAsync();
             await Task.Delay(60);
-            File.AppendAllText(log, $"step {step}: page={m.CurrentPage + 1} tool={m.Tool} formFocus={m.HasFormFocus} dirty={m.IsDirty} " +
+            File.AppendAllText(log, $"step {step}: page={m.CurrentPage + 1} tool={m.Tool} formFocus={m.HasFormFocus} dirty={m.IsDirty} undo={m.UndoName} redo={m.RedoName} zoom={m.Zoom:F3} pages={m.PageCount} tabs={w.TabCount} " +
                 $"pending={m.Pending is not null} status={m.Status} | {v.DebugScroll()}\n");
         }
         await Task.Delay(600);
     }
-
-    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
 
     /// <summary>Renders the window's client content (WPF visual tree) over an opaque background.</summary>
     private static void CaptureVisual(Window w, string outPath)
@@ -180,7 +183,8 @@ internal static class Snapshot
         enc.Save(fs);
     }
 
-    internal static void CaptureScreen(IntPtr hwnd, string outPath)
+    /// <summary>Only this window, also when another one covers it.</summary>
+    private static void CaptureWindow(IntPtr hwnd, string outPath)
     {
         GetWindowRect(hwnd, out var r);
         int w = r.Right - r.Left, h = r.Bottom - r.Top;
@@ -188,7 +192,7 @@ internal static class Snapshot
         var mem = CreateCompatibleDC(screen);
         var bmp = CreateCompatibleBitmap(screen, w, h);
         var old = SelectObject(mem, bmp);
-        BitBlt(mem, 0, 0, w, h, screen, r.Left, r.Top, 0x00CC0020 /* SRCCOPY */);
+        PrintWindow(hwnd, mem, 2 /* PW_RENDERFULLCONTENT */);
         SelectObject(mem, old);
         var src = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
         var enc = new PngBitmapEncoder();

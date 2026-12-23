@@ -59,23 +59,21 @@ internal sealed class PageView : Canvas
 /// is visible (one PDFium render at a time, nearest first), keeps zoom sharp
 /// with a viewport tile, and turns mouse/keyboard input into model calls.
 /// </summary>
-public sealed class DocumentView : Grid
+public sealed partial class DocumentView : Grid
 {
-    private const double Gap = 14, Pad = 24;
     private const double MaxFullPixels = 12_000_000;  // above: lower-res base + sharp viewport tile
 
     private readonly ScrollViewer _scroll;
     private readonly Canvas _host = new() { UseLayoutRounding = true };
     private readonly List<PageView> _pages = [];
-    private double[] _tops = [];
-    private double[] _lefts = [];
+    private PageGeometry _geo = new([], 0, PageArrangement.Single);
     private DocumentModel? _model;
     private bool _pumping, _suppressCurrentPage;
     internal readonly Dictionary<string, int> Counters = new();
     private void Count(string k) => Counters[k] = Counters.GetValueOrDefault(k) + 1;
     internal string DebugScroll() =>
         $"offset={_scroll.VerticalOffset:F0} extent={_scroll.ExtentHeight:F0} viewport={_scroll.ViewportHeight:F0} " +
-        $"pageAtTop={(_tops.Length > 0 ? PageAtY(_scroll.VerticalOffset + _scroll.ViewportHeight / 3) : -1)} suppress={_suppressCurrentPage}";
+        $"pageAtTop={(_pages.Count > 0 ? _geo.RowAt(_scroll.VerticalOffset + _scroll.ViewportHeight / 3) : -1)} suppress={_suppressCurrentPage}";
     internal string DebugCounters() => string.Join(" ", Counters.Select(kv => $"{kv.Key}={kv.Value}"));
     private double _layoutScale;
 
@@ -91,9 +89,11 @@ public sealed class DocumentView : Grid
             Content = _host,
             Focusable = false,
             CanContentScroll = false,
-            PanningMode = PanningMode.Both,
+            PanningMode = PanningMode.None,  // panning and pinching are in DocumentView.Touch.cs
         };
         Children.Add(_scroll);
+        SizeChanged += (_, _) => ApplyFit();
+        SetUpTouch();
         _scroll.ScrollChanged += (_, e) =>
         {
             Count(e.ViewportWidthChange != 0 ? "scrollVW" : "scroll");
@@ -123,7 +123,7 @@ public sealed class DocumentView : Grid
                 _model.LayoutChanged -= Rebuild;
                 _model.OverlaysChanged -= RedrawOverlays;
                 _model.ScrollRequested -= ScrollTo;
-                _model.FitWidthRequested -= FitWidth;
+                _model.GoToIfHidden -= ShowIfHidden;
             }
             _model = value;
             if (_model is not null)
@@ -133,7 +133,7 @@ public sealed class DocumentView : Grid
                 _model.LayoutChanged += Rebuild;
                 _model.OverlaysChanged += RedrawOverlays;
                 _model.ScrollRequested += ScrollTo;
-                _model.FitWidthRequested += FitWidth;
+                _model.GoToIfHidden += ShowIfHidden;
             }
             Rebuild();
         }
@@ -167,26 +167,18 @@ public sealed class DocumentView : Grid
         if (_model is null) return;
         double s = Scale, ppd = PixelsPerDip;
         double Snap(double v) => Math.Round(v * ppd) / ppd;
-        int n = _pages.Count;
-        _tops = new double[n];
-        _lefts = new double[n];
-        double maxW = 0;
-        for (int i = 0; i < n; i++) maxW = Math.Max(maxW, Snap(_model.PageSizes[i].Width * s));
-        double contentW = Math.Max(maxW + 2 * Pad, _scroll.ViewportWidth);
-        double y = Pad;
-        for (int i = 0; i < n; i++)
+        var sizes = new (double, double)[_pages.Count];
+        for (int i = 0; i < sizes.Length; i++) sizes[i] = (_model.PageSizes[i].Width * s, _model.PageSizes[i].Height * s);
+        _geo = new PageGeometry(sizes, _scroll.ViewportWidth, _model.Arrangement, Snap);
+        for (int i = 0; i < sizes.Length; i++)
         {
-            double w = Snap(_model.PageSizes[i].Width * s), h = Snap(_model.PageSizes[i].Height * s);
-            _tops[i] = Snap(y);
-            _lefts[i] = Snap(Math.Max(Pad, (contentW - w) / 2));
             var pv = _pages[i];
-            pv.SetSize(w, h);
-            SetLeft(pv, _lefts[i]);
-            SetTop(pv, _tops[i]);
-            y += h + Gap;
+            pv.SetSize(_geo.Widths[i], _geo.Heights[i]);
+            SetLeft(pv, _geo.Lefts[i]);
+            SetTop(pv, _geo.Tops[i]);
         }
-        _host.Width = contentW;
-        _host.Height = y - Gap + Pad;
+        _host.Width = _geo.TotalWidth;
+        _host.Height = _geo.TotalHeight;
         if (Math.Abs(_layoutScale - s) > 1e-9)
         {
             foreach (var p in _pages) { p.Detail.Source = null; p.DetailGeneration = -1; }
@@ -197,56 +189,42 @@ public sealed class DocumentView : Grid
     private static void SetLeft(UIElement e, double v) => Canvas.SetLeft(e, v);
     private static void SetTop(UIElement e, double v) => Canvas.SetTop(e, v);
 
-    /// <summary>Re-lays out after zoom/size changes keeping the point under <paramref name="anchor"/> (viewport coords) still.</summary>
-    private void RelayoutKeepingAnchor(Point? anchor)
+    /// <summary>
+    /// Re-lays out after zoom/size changes keeping the point under <paramref name="anchor"/> (viewport coords)
+    /// still, or moving it to <paramref name="target"/> (fingers that pinch and move at the same time).
+    /// </summary>
+    private void RelayoutKeepingAnchor(Point? anchor, Point? target = null)
     {
         Count("relayout");
         if (_model is null || _pages.Count == 0) { Layout(); return; }
         var a = anchor ?? new Point(_scroll.ViewportWidth / 2, Math.Min(_scroll.ViewportHeight / 3, 120));
         double hostX = _scroll.HorizontalOffset + a.X, hostY = _scroll.VerticalOffset + a.Y;
-        int page = PageAtY(hostY);
-        double fx = (hostX - _lefts[page]) / Math.Max(1, _pages[page].Width);
-        double fy = (hostY - _tops[page]) / Math.Max(1, _pages[page].Height);
+        int page = _geo.PageAt(hostX, hostY);
+        var to = target ?? a;
+        double fx = (hostX - _geo.Lefts[page]) / Math.Max(1, _pages[page].Width);
+        double fy = (hostY - _geo.Tops[page]) / Math.Max(1, _pages[page].Height);
         Layout();
         _host.UpdateLayout();
         _scroll.UpdateLayout();
-        if (_scrollTarget is { } t) ApplyScroll(t.Page, t.Rect);  // an explicit jump wins over the anchor
+        if (_scrollTarget is { } t) ApplyScroll(t);  // an explicit jump wins over the anchor
         else
         {
-            _scroll.ScrollToHorizontalOffset(_lefts[page] + fx * _pages[page].Width - a.X);
-            _scroll.ScrollToVerticalOffset(_tops[page] + fy * _pages[page].Height - a.Y);
+            _scroll.ScrollToHorizontalOffset(_geo.Lefts[page] + fx * _pages[page].Width - to.X);
+            _scroll.ScrollToVerticalOffset(_geo.Tops[page] + fy * _pages[page].Height - to.Y);
         }
         RedrawOverlays();
         Pump();
     }
 
-    private int PageAtY(double hostY)
-    {
-        if (_tops.Length == 0) return 0;
-        int lo = 0, hi = _tops.Length - 1;
-        while (lo < hi)
-        {
-            int mid = (lo + hi + 1) / 2;
-            if (_tops[mid] <= hostY) lo = mid; else hi = mid - 1;
-        }
-        return lo;
-    }
-
-    private (int First, int Last) VisibleRange()
-    {
-        if (_pages.Count == 0) return (0, -1);
-        double top = _scroll.VerticalOffset, bottom = top + Math.Max(1, _scroll.ViewportHeight);
-        int first = PageAtY(top);
-        if (first < _pages.Count - 1 && _tops[first] + _pages[first].Height < top) first++;
-        int last = PageAtY(bottom);
-        return (first, Math.Max(first, last));
-    }
+    private (int First, int Last) VisibleRange() =>
+        _pages.Count == 0 ? (0, -1) : _geo.Visible(_scroll.VerticalOffset, _scroll.VerticalOffset + Math.Max(1, _scroll.ViewportHeight));
 
     private void UpdateCurrentPage()
     {
         if (_model is null || _pages.Count == 0 || _suppressCurrentPage) return;
-        int p = PageAtY(_scroll.VerticalOffset + _scroll.ViewportHeight / 3);
-        if (p != _model.CurrentPage) _model.CurrentPage = p;
+        int p = _geo.RowAt(_scroll.VerticalOffset + _scroll.ViewportHeight / 3);
+        // in the two-page view the right page stays the current one while its row does
+        if (_model.CurrentPage < _pages.Count && _geo.FirstInRow(_model.CurrentPage) != p) _model.CurrentPage = p;
     }
 
     /// <summary>
@@ -255,31 +233,32 @@ public sealed class DocumentView : Grid
     /// turn could otherwise override it: the target is kept until layout has
     /// settled and applied again then.
     /// </summary>
-    private (int Page, Rect? Rect)? _scrollTarget;
+    private ScrollTarget? _scrollTarget;
 
-    private void ScrollTo(int page, Rect? rect)
+    private void ScrollTo(ScrollTarget target)
     {
-        if (page < 0 || page >= _pages.Count) return;
-        _scrollTarget = (page, rect);
+        if (target.Page < 0 || target.Page >= _pages.Count) return;
+        _scrollTarget = target;
         _suppressCurrentPage = true;
         _scroll.UpdateLayout();
-        ApplyScroll(page, rect);
+        ApplyScroll(target);
         Dispatcher.BeginInvoke(() =>
         {
-            if (_scrollTarget is { } t) ApplyScroll(t.Page, t.Rect);
+            if (_scrollTarget is { } t) ApplyScroll(t);
             _scrollTarget = null;
             Dispatcher.BeginInvoke(() => { _suppressCurrentPage = false; UpdateCurrentPage(); }, System.Windows.Threading.DispatcherPriority.Background);
         }, System.Windows.Threading.DispatcherPriority.Loaded);
         Pump();
     }
 
-    private void ApplyScroll(int page, Rect? rect)
+    private void ApplyScroll(ScrollTarget target)
     {
+        var (page, rect, top) = target;
         if (page < 0 || page >= _pages.Count) return;
         double s = Scale;
         if (rect is { } r)
         {
-            double y = _tops[page] + r.Top * s, x = _lefts[page] + r.Left * s;
+            double y = _geo.Tops[page] + r.Top * s, x = _geo.Lefts[page] + r.Left * s;
             bool visibleY = y >= _scroll.VerticalOffset + 20 && y + r.Height * s <= _scroll.VerticalOffset + _scroll.ViewportHeight - 20;
             if (!visibleY) _scroll.ScrollToVerticalOffset(y - _scroll.ViewportHeight / 3);
             if (x < _scroll.HorizontalOffset || x + r.Width * s > _scroll.HorizontalOffset + _scroll.ViewportWidth)
@@ -287,28 +266,68 @@ public sealed class DocumentView : Grid
         }
         else
         {
-            _scroll.ScrollToVerticalOffset(_tops[page] - Gap / 2);
+            _scroll.ScrollToVerticalOffset(_geo.Tops[page] - PageGeometry.Gap / 2 + (top is { } y ? Math.Clamp(y * s, 0, _geo.Heights[page]) : 0));
+            // the other page of the row may be the one in view when zoomed in
+            if (_scroll.ScrollableWidth > 0 && _geo.LastInRow(page) != _geo.FirstInRow(page))
+                _scroll.ScrollToHorizontalOffset(_geo.Lefts[page] - PageGeometry.Pad);
         }
     }
 
-    private void FitWidth()
+    /// <summary>The place at the top of the view, to come back to after following a link.</summary>
+    private ScrollTarget Here()
     {
-        if (_model is null || _model.PageCount == 0) return;
-        double maxPt = Enumerable.Range(Math.Max(0, _model.CurrentPage - 2), Math.Min(5, _model.PageCount))
-            .Where(i => i < _model.PageCount).Max(i => _model.PageSizes[i].Width);
-        double avail = _scroll.ViewportWidth - 2 * Pad;
-        if (avail > 50) _model.Zoom = avail / (maxPt * 96.0 / 72.0);
+        double y = _scroll.VerticalOffset + PageGeometry.Gap / 2;
+        int page = _geo.RowAt(y);
+        return new ScrollTarget(page, null, Math.Max(0, (y - _geo.Tops[page]) / Scale));
+    }
+
+    private void ShowIfHidden(int page)
+    {
+        var (first, last) = VisibleRange();
+        if (page < first || page > last) _model?.GoTo(page);
+    }
+
+    /// <summary>Goes one page (or one pair of pages) on or back.</summary>
+    internal void StepPage(int direction)
+    {
+        if (_model is not null && _pages.Count > 0) _model.GoTo(_geo.Step(Math.Min(_model.CurrentPage, _pages.Count - 1), direction));
+    }
+
+    /// <summary>One whole row fills the window, so paging moves a row at a time.</summary>
+    private bool RowFits => _model is not null && _model.CurrentPage < _pages.Count
+        && _geo.RowHeight(_model.CurrentPage) is var h && h <= _scroll.ViewportHeight && h > _scroll.ViewportHeight / 2;
+
+    /// <summary>Works out the zoom for "fit width" and "fit page"; again whenever the window changes size.</summary>
+    private void ApplyFit()
+    {
+        if (_model is null || _model.Fit == FitMode.None || _model.State != LoadState.Ready || _pages.Count == 0) return;
+        double width = ActualWidth - SystemParameters.VerticalScrollBarWidth, height = ActualHeight;
+        if (width < 80 || height < 80) return;  // not laid out yet
+        int page = Math.Clamp(_model.CurrentPage, 0, _pages.Count - 1);
+        var sizes = _model.PageSizes.Select(p => (p.Width * 96 / 72, p.Height * 96 / 72)).ToList();
+        _model.SetFittedZoom(PageGeometry.Fit(sizes, _model.Arrangement, page, width, _model.Fit == FitMode.Page ? height : null));
+        if (_model.Fit == FitMode.Page && _scrollTarget is null) ScrollTo(new ScrollTarget(page));
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DocumentModel.Zoom) && Math.Abs(_layoutScale - Scale) > 1e-9) RelayoutKeepingAnchor(_zoomAnchor);
+        if (e.PropertyName == nameof(DocumentModel.Zoom))
+        {
+            if (Math.Abs(_layoutScale - Scale) > 1e-9) RelayoutKeepingAnchor(_zoomAnchor, _zoomTarget);
+            _zoomAnchor = _zoomTarget = null;
+        }
+        else if (e.PropertyName == nameof(DocumentModel.Fit)) ApplyFit();
+        else if (e.PropertyName == nameof(DocumentModel.Arrangement))
+        {
+            RelayoutKeepingAnchor(null);
+            ApplyFit();
+            _model?.GoTo(_model.CurrentPage);
+        }
         else if (e.PropertyName == nameof(DocumentModel.State)) Rebuild();
         else if (e.PropertyName == nameof(DocumentModel.Tool)) { UpdateCursor(null); }
-        _zoomAnchor = null;
     }
 
-    private Point? _zoomAnchor;
+    private Point? _zoomAnchor, _zoomTarget;
 
     private void OnPagesChanged(IReadOnlyCollection<int> pages)
     {
@@ -340,7 +359,7 @@ public sealed class DocumentView : Grid
         if (last < first) return null;
         double pxPerPt = Scale * PixelsPerDip;
         double center = _scroll.VerticalOffset + _scroll.ViewportHeight / 2;
-        var visible = Enumerable.Range(first, last - first + 1).OrderBy(i => Math.Abs(_tops[i] + _pages[i].Height / 2 - center)).ToList();
+        var visible = Enumerable.Range(first, last - first + 1).OrderBy(i => Math.Abs(_geo.Tops[i] + _pages[i].Height / 2 - center)).ToList();
 
         foreach (var i in visible)
         {
@@ -348,9 +367,13 @@ public sealed class DocumentView : Grid
             if (_model!.CachedTransform(i) is null) return async () => { await _model.TransformAsync(i); RedrawOverlays(); };
             if (_model.FormType != FormType.None && _model.CachedFields(i) is null) return () => _model.LoadFieldsAsync(i);
             double basePx = BaseScale(i, pxPerPt);
-            if (pv.BaseGeneration != pv.Generation || Math.Abs(pv.BasePxPerPt - basePx) / basePx > 0.01)
+            // while fingers pinch, a stretched page is good enough; only pages without a picture are drawn
+            if (_pinching ? pv.Base.Source is null : pv.BaseGeneration != pv.Generation || Math.Abs(pv.BasePxPerPt - basePx) / basePx > 0.01)
                 return () => RenderBase(pv, basePx);
         }
+        if (_pinching) return null;
+        foreach (var i in visible)
+            if (!_model!.LinksLoaded(i)) return () => _model.LoadLinksAsync(i);
         foreach (var i in visible)
         {
             if (BaseScale(i, pxPerPt) < pxPerPt * 0.999 && DetailJob(_pages[i], pxPerPt) is { } dj) return dj;
@@ -394,7 +417,7 @@ public sealed class DocumentView : Grid
         int fullW = (int)Math.Round(s.Width * pxPerPt), fullH = (int)Math.Round(s.Height * pxPerPt);
         double ppd = PixelsPerDip;
         // visible part of the page, in page DIPs, grown by a margin
-        double vx = _scroll.HorizontalOffset - _lefts[pv.Index], vy = _scroll.VerticalOffset - _tops[pv.Index];
+        double vx = _scroll.HorizontalOffset - _geo.Lefts[pv.Index], vy = _scroll.VerticalOffset - _geo.Tops[pv.Index];
         double mx = _scroll.ViewportWidth * 0.25, my = _scroll.ViewportHeight * 0.25;
         int x0 = (int)Math.Max(0, (vx - mx) * ppd), y0 = (int)Math.Max(0, (vy - my) * ppd);
         int x1 = (int)Math.Min(fullW, (vx + _scroll.ViewportWidth + mx) * ppd), y1 = (int)Math.Min(fullH, (vy + _scroll.ViewportHeight + my) * ppd);
@@ -422,6 +445,13 @@ public sealed class DocumentView : Grid
             pv.DetailPxPerPt = pxPerPt;
             pv.DetailGeneration = gen;
         };
+    }
+
+    /// <summary>This document went to the background (another tab): keep only the pictures of the pages in view.</summary>
+    internal void Rest()
+    {
+        var (first, last) = VisibleRange();
+        for (int i = 0; i < _pages.Count; i++) if (i < first || i > last) _pages[i].ReleaseImages();
     }
 
     // ---------------------------------------------------------------- overlays
@@ -518,16 +548,16 @@ public sealed class DocumentView : Grid
     private int _dragPage = -1;
     private Polyline? _ink;
     private List<Point>? _inkPoints;
-    private Point _lastDrag;
+    private Point _lastDrag, _downAt;
+    private PdfLink? _downLink;
 
     /// <summary>Page under a point (host coordinates) and the display-point position on it.</summary>
     private (int Page, Point Display)? Hit(Point host, bool clampToPage = false)
     {
         if (_pages.Count == 0 || _model is null) return null;
-        int i = PageAtY(host.Y);
-        if (i > 0 && host.Y < _tops[i]) i--;
+        int i = _geo.PageAt(host.X, host.Y);
         var pv = _pages[i];
-        double x = host.X - _lefts[i], y = host.Y - _tops[i];
+        double x = host.X - _geo.Lefts[i], y = host.Y - _geo.Tops[i];
         if (!clampToPage && (x < 0 || y < 0 || x > pv.Width || y > pv.Height)) return null;
         double s = Scale;
         return (i, new Point(Math.Clamp(x, 0, pv.Width) / s, Math.Clamp(y, 0, pv.Height) / s));
@@ -550,11 +580,11 @@ public sealed class DocumentView : Grid
     // ---- input entry points shared by real events and test scripts (host = canvas coordinates)
 
     /// <summary>Canvas coordinates of a display point on a page.</summary>
-    internal Point HostPoint(int page, Point display) => new(_lefts[page] + display.X * Scale, _tops[page] + display.Y * Scale);
+    internal Point HostPoint(int page, Point display) => new(_geo.Lefts[page] + display.X * Scale, _geo.Tops[page] + display.Y * Scale);
 
     internal bool LeftDown(Point host, int clickCount, bool shift)
     {
-        if (_model is null || _model.State != LoadState.Ready) return false;
+        if (_model is null || _model.State != LoadState.Ready || _pinching) return false;
         var hit = Hit(host);
         if (_model.Pending is not null) _model.CommitPendingSignature();  // a click outside places it
         if (hit is not { } h) return false;
@@ -562,7 +592,8 @@ public sealed class DocumentView : Grid
         {
             case Tool.Select or Tool.Highlight or Tool.Underline or Tool.StrikeOut:
                 _dragPage = h.Page;
-                _lastDrag = host;
+                _lastDrag = _downAt = host;
+                _downLink = _model.Tool == Tool.Select && clickCount == 1 && !shift ? _model.LinkAt(h.Page, h.Display) : null;
                 CaptureMouse();
                 _model.MouseDown(h.Page, h.Display, clickCount, shift);
                 break;
@@ -606,7 +637,7 @@ public sealed class DocumentView : Grid
         {
             var pv = _pages[_dragPage];
             double s = Scale;
-            var display = new Point(Math.Clamp(host.X - _lefts[_dragPage], 0, pv.Width) / s, Math.Clamp(host.Y - _tops[_dragPage], 0, pv.Height) / s);
+            var display = new Point(Math.Clamp(host.X - _geo.Lefts[_dragPage], 0, pv.Width) / s, Math.Clamp(host.Y - _geo.Tops[_dragPage], 0, pv.Height) / s);
             if (_ink is not null && _inkPoints is not null)
             {
                 _inkPoints.Add(display);
@@ -623,6 +654,24 @@ public sealed class DocumentView : Grid
         UpdateCursor(Hit(host));
     }
 
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_model is not null) _model.HoverAddress = null;
+    }
+
+    /// <summary>Drops the line being drawn (a second finger came down to pinch).</summary>
+    private void CancelDrag()
+    {
+        if (_ink is not null && _dragPage >= 0) _pages[_dragPage].InkLayer.Children.Remove(_ink);
+        else _model?.ClearSelection();
+        _ink = null;
+        _inkPoints = null;
+        _downLink = null;
+        _dragPage = -1;
+        ReleaseMouseCapture();
+    }
+
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
@@ -634,7 +683,7 @@ public sealed class DocumentView : Grid
         if (_model is null || _dragPage < 0) return;
         var pv = _pages[_dragPage];
         double s = Scale;
-        var display = new Point(Math.Clamp(host.X - _lefts[_dragPage], 0, pv.Width) / s, Math.Clamp(host.Y - _tops[_dragPage], 0, pv.Height) / s);
+        var display = new Point(Math.Clamp(host.X - _geo.Lefts[_dragPage], 0, pv.Width) / s, Math.Clamp(host.Y - _geo.Tops[_dragPage], 0, pv.Height) / s);
         if (_ink is not null && _inkPoints is not null)
         {
             if (_inkPoints.Count > 1) _model.AddInk(_dragPage, [_inkPoints.ToList()]);
@@ -648,6 +697,9 @@ public sealed class DocumentView : Grid
         else
         {
             _model.MouseUp(_dragPage, display);
+            // a click, not a drag over the link's text to select it
+            if (_downLink is { } link && (host - _downAt).Length < 5) _model.Follow(link, Here());
+            _downLink = null;
         }
         _dragPage = -1;
         ReleaseMouseCapture();
@@ -663,12 +715,14 @@ public sealed class DocumentView : Grid
     private void UpdateCursor((int Page, Point Display)? hit)
     {
         if (_model is null) return;
+        var link = _model.Tool == Tool.Select && hit is { } h ? _model.LinkAt(h.Page, h.Display) : null;
+        _model.HoverAddress = link?.Uri;
         Cursor = _model.Tool switch
         {
             Tool.Highlight or Tool.Underline or Tool.StrikeOut => Cursors.IBeam,
             Tool.Ink => Cursors.Pen,
             Tool.Note or Tool.Text or Tool.Signature => Cursors.Cross,
-            _ => FieldCursor(hit),
+            _ => link is not null ? Cursors.Hand : FieldCursor(hit),
         };
     }
 
@@ -708,6 +762,11 @@ public sealed class DocumentView : Grid
             Item("Strike out", () => model.MarkupSelection(MarkupKind.StrikeOut));
             menu.Items.Add(new Separator());
         }
+        if (model.LinkAt(page, display)?.Uri is { } address)
+        {
+            Item("Copy link address", () => Clipboard.SetText(address));
+            menu.Items.Add(new Separator());
+        }
         if (await model.AnnotationAtAsync(page, display) is { } annot)
         {
             Item("Delete annotation", () => model.DeleteAnnotation(page, annot.Index));
@@ -722,13 +781,43 @@ public sealed class DocumentView : Grid
         menu.IsOpen = true;
     }
 
+    /// <summary>
+    /// A mouse wheel turns in steps of 120. Touchpads send many small ones, and a pinch on a touchpad
+    /// arrives as a wheel with Ctrl held, so every step counts for its size.
+    /// </summary>
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e)
     {
         base.OnPreviewMouseWheel(e);
-        if (_model is null || !Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
+        if (_model is null || _pages.Count == 0) return;
         e.Handled = true;
-        _zoomAnchor = e.GetPosition(_scroll);
-        _model.Zoom *= e.Delta > 0 ? 1.1 : 1 / 1.1;
+        double steps = e.Delta / 120.0;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) ZoomAt(e.GetPosition(_scroll), Math.Pow(1.1, steps));
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) Pan(-steps * 48, 0);
+        else
+        {
+            int lines = SystemParameters.WheelScrollLines;  // -1: a screen at a time
+            Pan(0, -steps * (lines < 0 ? _scroll.ViewportHeight * 0.9 : lines * 16));
+        }
+    }
+
+    /// <summary>Zooms by a factor with the point under the mouse or fingers staying where it is.</summary>
+    private void ZoomAt(Point at, double factor, Point? movedTo = null)
+    {
+        if (_model is null) return;
+        double before = _model.Zoom;
+        _zoomAnchor = at;
+        _zoomTarget = movedTo;
+        _model.Zoom *= factor;
+        _zoomAnchor = _zoomTarget = null;
+        if (movedTo is { } to && _model.Zoom == before) Pan(at.X - to.X, at.Y - to.Y);  // at the zoom limit
+    }
+
+    /// <summary>Scrolls by a distance. The scroll viewer moves late, so earlier moves are applied first.</summary>
+    internal void Pan(double dx, double dy)
+    {
+        _scroll.UpdateLayout();
+        if (dx != 0) _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset + dx);
+        if (dy != 0) _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset + dy);
     }
 
     // ---------------------------------------------------------------- keyboard
@@ -736,9 +825,13 @@ public sealed class DocumentView : Grid
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;  // Alt+Left goes back; the rest is the menu's
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (HandleKey(key, Keyboard.Modifiers.HasFlag(ModifierKeys.Control))) e.Handled = true;
     }
+
+    /// <summary>Set by the window: leaves full screen and returns true when it was on.</summary>
+    internal Func<bool>? LeaveFullScreen { get; set; }
 
     internal bool HandleKey(Key key, bool ctrl)
     {
@@ -767,8 +860,10 @@ public sealed class DocumentView : Grid
         }
         if (ctrl && key == Key.C) { _model.CopySelection(); return true; }
         if (ctrl && key == Key.A) { _model.SelectAllOnPage(); return true; }
+        if (ctrl && key is not (Key.Home or Key.End)) return false;
         switch (key)
         {
+            case Key.Escape when LeaveFullScreen?.Invoke() == true: return true;
             case Key.Escape:
                 if (_model.Selection is not null) _model.ClearSelection();
                 else if (_model.Tool != Tool.Select) _model.SetTool(Tool.Select);
@@ -776,10 +871,12 @@ public sealed class DocumentView : Grid
                 return true;
             case Key.Down: _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset + 48); return true;
             case Key.Up: _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset - 48); return true;
-            case Key.Right when _scroll.ScrollableWidth <= 0: _model.GoTo(_model.CurrentPage + 1); return true;
-            case Key.Left when _scroll.ScrollableWidth <= 0: _model.GoTo(_model.CurrentPage - 1); return true;
+            case Key.Right when _scroll.ScrollableWidth <= 0: StepPage(1); return true;
+            case Key.Left when _scroll.ScrollableWidth <= 0: StepPage(-1); return true;
             case Key.Right: _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset + 48); return true;
             case Key.Left: _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset - 48); return true;
+            case Key.PageDown or Key.Space when RowFits: StepPage(1); return true;
+            case Key.PageUp when RowFits: StepPage(-1); return true;
             case Key.PageDown or Key.Space: _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset + _scroll.ViewportHeight * 0.9); return true;
             case Key.PageUp: _scroll.ScrollToVerticalOffset(_scroll.VerticalOffset - _scroll.ViewportHeight * 0.9); return true;
             case Key.Home: _model.GoTo(0); return true;

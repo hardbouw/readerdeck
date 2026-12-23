@@ -15,7 +15,7 @@ Each platform has its own version. All builds are on the [releases page](https:/
 | macOS (Apple silicon) | [ReaderDeck-0.1.1-mac-arm64.zip](https://github.com/hardbouw/readerdeck/releases/download/mac-v0.1.1/ReaderDeck-0.1.1-mac-arm64.zip) (14 MB) | 0.1.1 |
 | Android (arm64) | [ReaderDeck-0.1.1.apk](https://github.com/hardbouw/readerdeck/releases/download/android-v0.1.1/ReaderDeck-0.1.1.apk) (53 MB) | 0.1.1 |
 | Fedora 45 (x86_64) | [readerdeck-1.0.0-49.fc45.x86_64.rpm](https://github.com/hardbouw/readerdeck/releases/download/fedora-1.0.0-49/readerdeck-1.0.0-49.fc45.x86_64.rpm) (12 MB) | 1.0.0 |
-| Windows 10 or 11 (x64) | [ReaderDeck-1.2.0-windows-x64-setup.exe](https://github.com/hardbouw/readerdeck/releases/download/windows-v1.2.0/ReaderDeck-1.2.0-windows-x64-setup.exe) (53 MB) | 1.2.0 |
+| Windows 10 or 11 (x64) | [ReaderDeck-1.3.0-windows-x64-setup.exe](https://github.com/hardbouw/readerdeck/releases/download/windows-v1.3.0/ReaderDeck-1.3.0-windows-x64-setup.exe) (53 MB) | 1.3.0 |
 
 On Windows, run the setup program. It installs for you only, so it asks for no administrator rights. It is not signed, so SmartScreen may warn the first time; choose **More info**, then **Run anyway**. To open PDFs in ReaderDeck when you double-click them, choose **Tools → Make ReaderDeck the default PDF app** in the app; Windows then asks you to confirm it in Settings. On a Mac, open the app once, then choose **Open Anyway** under **System Settings → Privacy & Security**.
 
@@ -31,9 +31,9 @@ On Windows, run the setup program. It installs for you only, so it asks for no a
 - **Print**: pages are rendered at 300 dpi.
 - **Safe saving**: signed files are saved incrementally, with unchanged objects pruned so the original signature stays valid; encryption settings are preserved on save.
 - **Unsupported security** (Adobe rights-managed and certificate-encrypted files): a message, with an "Open in Adobe Reader" hand-off when Acrobat is installed.
-- **Mac and Linux**: documents open as tabs. **Desktop apps**: opening a file that is already open brings it to the front, and a second launch hands its file to the running copy.
+- **Desktop apps**: documents open as tabs. Opening a file that is already open brings it to the front, and a second launch hands its file to the running copy.
 
-- **Windows**: a setup program, "Open with", and help to make ReaderDeck the default PDF app.
+- **Windows**: clickable links (it shows a web address and asks before opening it), undo and redo, fit page, two-page view, full screen, pinch zoom and touch. A setup program, "Open with", and help to make ReaderDeck the default PDF app.
 
 ## Screenshots
 **Mac**
@@ -84,7 +84,7 @@ readerdeck/
 - **macOS**: Swift 6 (swift-tools 6.0), SwiftUI and AppKit; macOS 15 or newer. App version 0.1.0.
 - **Android**: Kotlin with a C JNI bridge built with CMake (NDK 30.0.16248370), arm64-v8a only; Android Gradle Plugin 9.5.1, Gradle 9.9.0; compileSdk and targetSdk 35, minSdk 29. App version 0.1.0.
 - **Linux**: Rust (edition 2024), `gtk4` 0.11 (GTK 4.14 floor) and `libadwaita` 0.9 (1.5 floor), `bindgen` over PDFium's headers. App version 1.0.0.
-- **Windows**: C# 14 on .NET 10 (WPF), self-contained, with an NSIS setup program; Windows 10 and 11, x64. App version 1.2.0.
+- **Windows**: C# 14 on .NET 10 (WPF), self-contained, with an NSIS setup program; Windows 10 and 11, x64. App version 1.3.0.
 - **Tools**: Python (corpus generation; qpdf, poppler, mupdf and pyHanko for verification).
 
 ## Build & run locally
