@@ -15,6 +15,8 @@ public sealed class AppSettings
     public double WindowWidth { get; set; } = 1280;
     public double WindowHeight { get; set; } = 860;
     public bool WindowMaximized { get; set; }
+    /// <summary>The one offer to become the default PDF app was shown; it never comes back by itself.</summary>
+    public bool DefaultAppOffered { get; set; }
 
     public static string Folder { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ReaderDeck");

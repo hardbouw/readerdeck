@@ -16,7 +16,7 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
         ApplyThemeBrushes();
 
-        var files = e.Args.Where(a => !a.StartsWith('/') && !a.StartsWith('-') && File.Exists(a)).ToList();
+        var (files, missing) = LaunchFiles.Parse(e.Args);
         if (Snapshot.Arg(e.Args, "--snapshot") is { } shot)
         {
             var sw = new MainWindow { Width = 1280, Height = 860, WindowState = WindowState.Normal };
@@ -24,6 +24,12 @@ public partial class App : Application
             if (files.Count > 0) sw.OpenFile(files[0], newWindowIfBusy: false);
             Snapshot.Run(sw, e.Args, shot);
             return;
+        }
+        if (missing.Count > 0)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;  // closing this message must not end the app
+            MessageBox.Show($"ReaderDeck can't find:\n\n{string.Join('\n', missing)}", "ReaderDeck", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ShutdownMode = ShutdownMode.OnLastWindowClose;
         }
         // One ReaderDeck per session: a later launch hands its files to the first one and exits.
         if (SingleInstance.IsFirst()) SingleInstance.Listen(Dispatcher, ShowFiles);
@@ -33,6 +39,7 @@ public partial class App : Application
             return;
         }
         ShowFiles([.. files]);
+        Windows.OfType<DocWindow>().FirstOrDefault()?.OfferDefaultOnce();
     }
 
     /// <summary>

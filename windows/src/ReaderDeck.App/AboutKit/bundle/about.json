@@ -34,6 +34,16 @@
   "copyrightYear": "2026",
   "changelog": [
    {
+    "version": "1.2",
+    "date": "December 2026",
+    "credit": "Hardus Bouwer",
+    "items": [
+     "Windows: a proper setup program, with shortcuts, clean upgrades and uninstall, and no administrator rights needed",
+     "Windows: ReaderDeck appears under Open with and in Default apps, shows whether it's your default PDF app, and takes you to the right Settings page to make it so",
+     "Windows: opening many PDFs at once always uses the ReaderDeck that's already running, and a file that can't be found gets a clear message"
+    ]
+   },
+   {
     "version": "1.1",
     "date": "December 2026",
     "credit": "Hardus Bouwer",
@@ -167,12 +177,17 @@
      ]
     },
     {
-     "intro": "The Windows version carries the .NET runtime and WPF with it (self-contained), under the MIT licence. The Mac version uses only Apple's own frameworks besides PDFium.",
+     "intro": "The Windows version carries the .NET runtime and WPF with it (self-contained), under the MIT licence. Its setup program is made with NSIS, under the zlib/libpng licence. The Mac version uses only Apple's own frameworks besides PDFium.",
      "libraries": [
       {
        "name": ".NET runtime and WPF",
        "by": "Microsoft and the .NET Foundation",
        "version": "10"
+      },
+      {
+       "name": "NSIS (the setup program)",
+       "by": "Nullsoft and the NSIS contributors",
+       "version": "3.13"
       }
      ],
      "links": [
@@ -185,6 +200,11 @@
        "label": ".NET third-party notices",
        "url": "https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT",
        "title": ".NET third-party notices"
+      },
+      {
+       "label": "Read the NSIS licence",
+       "title": "NSIS licence",
+       "text": "licences/nsis.txt"
       }
      ]
     }
@@ -261,8 +281,8 @@
    "slug": "photomeasure",
    "name": "Photo Measure",
    "line": "Measurements on photos",
-   "platforms": "Android, Web",
-   "about": "Add measurement lines, arrows and labels to a photo, then crop, straighten and brighten it, save it to your gallery or share it on WhatsApp. Everything stays on your phone.",
+   "platforms": "Android, Windows, Web",
+   "about": "Add measurement lines, arrows and labels to a photo, then crop, straighten and brighten it, save it or share it on WhatsApp. Everything stays on your device.",
    "paid": false,
    "order": 30,
    "url": "https://github.com/hardbouw/photo-measure",
@@ -313,7 +333,7 @@
    "slug": "sonoffdashboard",
    "name": "Sonoff Dashboard",
    "line": "Smart switch energy monitor",
-   "platforms": "Mac (in the browser)",
+   "platforms": "Windows, Mac (in the browser)",
    "about": "One local dashboard for your Sonoff smart switches: live power, current and voltage, peaks and surges, daily kWh, and on/off. Finds them on your network by itself, with stock eWeLink firmware or Tasmota.",
    "paid": false,
    "order": 60,

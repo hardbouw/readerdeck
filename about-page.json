@@ -8,6 +8,16 @@
   "copyrightYear": "2026",
   "changelog": [
     {
+      "version": "1.2",
+      "date": "December 2026",
+      "credit": "Hardus Bouwer",
+      "items": [
+        "Windows: a proper setup program, with shortcuts, clean upgrades and uninstall, and no administrator rights needed",
+        "Windows: ReaderDeck appears under Open with and in Default apps, shows whether it's your default PDF app, and takes you to the right Settings page to make it so",
+        "Windows: opening many PDFs at once always uses the ReaderDeck that's already running, and a file that can't be found gets a clear message"
+      ]
+    },
+    {
       "version": "1.1",
       "date": "December 2026",
       "credit": "Hardus Bouwer",
@@ -73,13 +83,15 @@
         ]
       },
       {
-        "intro": "The Windows version carries the .NET runtime and WPF with it (self-contained), under the MIT licence. The Mac version uses only Apple's own frameworks besides PDFium.",
+        "intro": "The Windows version carries the .NET runtime and WPF with it (self-contained), under the MIT licence. Its setup program is made with NSIS, under the zlib/libpng licence. The Mac version uses only Apple's own frameworks besides PDFium.",
         "libraries": [
-          {"name": ".NET runtime and WPF", "by": "Microsoft and the .NET Foundation", "version": "10"}
+          {"name": ".NET runtime and WPF", "by": "Microsoft and the .NET Foundation", "version": "10"},
+          {"name": "NSIS (the setup program)", "by": "Nullsoft and the NSIS contributors", "version": "3.13"}
         ],
         "links": [
           {"label": ".NET licence (MIT)", "url": "https://github.com/dotnet/runtime/blob/main/LICENSE.TXT"},
-          {"label": ".NET third-party notices", "url": "https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT"}
+          {"label": ".NET third-party notices", "url": "https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT"},
+          {"label": "Read the NSIS licence", "title": "NSIS licence", "file": "licenses/nsis.txt"}
         ]
       }
     ]

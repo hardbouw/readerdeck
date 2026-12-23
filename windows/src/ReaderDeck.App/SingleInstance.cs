@@ -37,7 +37,9 @@ internal static class SingleInstance
         try
         {
             using var pipe = new NamedPipeClientStream(".", Id, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            pipe.Connect(3000);
+            // Opening several files in Explorer starts one process per file at the same moment, and
+            // they queue here while the first one is still starting.
+            pipe.Connect(15000);
             // Let it take the foreground (this process has it: the user just launched it).
             if (GetNamedPipeServerProcessId(pipe.SafePipeHandle, out uint pid)) AllowSetForegroundWindow(pid);
             pipe.Write(Encoding.UTF8.GetBytes(string.Join('\n', files.Select(Path.GetFullPath))));

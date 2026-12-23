@@ -15,9 +15,9 @@ Each platform has its own version. All builds are on the [releases page](https:/
 | macOS (Apple silicon) | [ReaderDeck-0.1.1-mac-arm64.zip](https://github.com/hardbouw/readerdeck/releases/download/mac-v0.1.1/ReaderDeck-0.1.1-mac-arm64.zip) (14 MB) | 0.1.1 |
 | Android (arm64) | [ReaderDeck-0.1.1.apk](https://github.com/hardbouw/readerdeck/releases/download/android-v0.1.1/ReaderDeck-0.1.1.apk) (53 MB) | 0.1.1 |
 | Fedora 45 (x86_64) | [readerdeck-1.0.0-49.fc45.x86_64.rpm](https://github.com/hardbouw/readerdeck/releases/download/fedora-1.0.0-49/readerdeck-1.0.0-49.fc45.x86_64.rpm) (12 MB) | 1.0.0 |
-| Windows 10 or 11 (x64) | [ReaderDeck-1.0.2-windows-x64.zip](https://github.com/hardbouw/readerdeck/releases/download/windows-v1.0.2/ReaderDeck-1.0.2-windows-x64.zip) (74 MB) | 1.0.2 |
+| Windows 10 or 11 (x64) | [ReaderDeck-1.2.0-windows-x64-setup.exe](https://github.com/hardbouw/readerdeck/releases/download/windows-v1.2.0/ReaderDeck-1.2.0-windows-x64-setup.exe) (53 MB) | 1.2.0 |
 
-On Windows, unzip the folder and run `ReaderDeck.exe`: nothing to install. The app is not signed, so SmartScreen may warn the first time; choose **More info**, then **Run anyway**. On a Mac, open the app once, then choose **Open Anyway** under **System Settings → Privacy & Security**.
+On Windows, run the setup program. It installs for you only, so it asks for no administrator rights. It is not signed, so SmartScreen may warn the first time; choose **More info**, then **Run anyway**. To open PDFs in ReaderDeck when you double-click them, choose **Tools → Make ReaderDeck the default PDF app** in the app; Windows then asks you to confirm it in Settings. On a Mac, open the app once, then choose **Open Anyway** under **System Settings → Privacy & Security**.
 
 ## Features
 
@@ -32,6 +32,8 @@ On Windows, unzip the folder and run `ReaderDeck.exe`: nothing to install. The a
 - **Safe saving**: signed files are saved incrementally, with unchanged objects pruned so the original signature stays valid; encryption settings are preserved on save.
 - **Unsupported security** (Adobe rights-managed and certificate-encrypted files): a message, with an "Open in Adobe Reader" hand-off when Acrobat is installed.
 - **Mac and Linux**: documents open as tabs. **Desktop apps**: opening a file that is already open brings it to the front, and a second launch hands its file to the running copy.
+
+- **Windows**: a setup program, "Open with", and help to make ReaderDeck the default PDF app.
 
 ## Screenshots
 **Mac**
@@ -66,8 +68,10 @@ readerdeck/
 │   └── scripts/      # fetch-pdfium.sh, install.sh, build-deb.sh, build-rpm.sh
 ├── windows/          # .NET solution
 │   ├── src/          # ReaderDeck.Engine, ReaderDeck.App (WPF), ReaderDeck.Poc
-│   ├── installer/    # WiX MSI
-│   └── scripts/      # fetch-pdfium.ps1, build-installer.ps1, run-poc.ps1
+│   ├── tests/        # Unit tests (run on any platform)
+│   ├── installer/    # NSIS setup program
+│   ├── scripts/      # fetch-pdfium.sh, fetch-pdfium.ps1, run-poc.ps1
+│   └── build.sh      # Tests, app and setup program, on a Mac or Linux PC
 ├── tools/            # Test corpus generation and verification scripts
 ├── assets/icon/      # App icon masters
 ├── SPEC.md           # Scope
@@ -80,7 +84,7 @@ readerdeck/
 - **macOS**: Swift 6 (swift-tools 6.0), SwiftUI and AppKit; macOS 15 or newer. App version 0.1.0.
 - **Android**: Kotlin with a C JNI bridge built with CMake (NDK 30.0.16248370), arm64-v8a only; Android Gradle Plugin 9.5.1, Gradle 9.9.0; compileSdk and targetSdk 35, minSdk 29. App version 0.1.0.
 - **Linux**: Rust (edition 2024), `gtk4` 0.11 (GTK 4.14 floor) and `libadwaita` 0.9 (1.5 floor), `bindgen` over PDFium's headers. App version 1.0.0.
-- **Windows**: C# 14 on .NET 10 (WPF), self-contained, with a WiX v5 MSI and a portable zip; Windows 10 and 11, x64. App version 1.0.1.
+- **Windows**: C# 14 on .NET 10 (WPF), self-contained, with an NSIS setup program; Windows 10 and 11, x64. App version 1.2.0.
 - **Tools**: Python (corpus generation; qpdf, poppler, mupdf and pyHanko for verification).
 
 ## Build & run locally
@@ -139,21 +143,17 @@ linux/scripts/install.sh
 
 `install.sh` does a release build into `~/.local`; `install.sh plain` uses plain PDFium and `install.sh --uninstall` removes it. For development: `cd linux && cargo test`.
 
-**Windows** (.NET SDK 10 or newer, Python 3 and Git for Windows; run these on Windows):
+**Windows** (built on a Mac or Linux PC with NSIS, `brew install makensis`, and the .NET 10 SDK or Docker):
 
-```powershell
-powershell -ExecutionPolicy Bypass -File windows\scripts\fetch-pdfium.ps1
+```sh
+windows/build.sh
 ```
 
-```powershell
-powershell -ExecutionPolicy Bypass -File windows\scripts\build-installer.ps1
-```
-
-The MSI, portable zip and app folder are written to `windows\dist\`.
+This runs the unit tests and writes the setup program and the app folder to `windows/dist/`. `windows/build.sh --test` runs only the tests, and `--quick` compresses less, for trying things out. The engine checks (`windows\scripts\run-poc.ps1`) run on Windows itself.
 
 ## Deployment notes
 
-- **Windows**: `ReaderDeck-<version>-x64.msi` installs to Program Files and registers ReaderDeck under "Open with" without changing your default PDF app; the portable zip runs from any folder. Nothing else needs to be installed.
+- **Windows**: the setup program installs to `%LOCALAPPDATA%\Programs\ReaderDeck` for the current user, replaces an older version there, and registers ReaderDeck under "Open with" and in Default apps without changing your default PDF app. `/S` installs silently. Uninstall it under **Settings → Apps → Installed apps**; it asks before deleting your saved signatures and settings. Nothing else needs to be installed.
 - **Linux**: `linux/scripts/build-deb.sh` builds an Ubuntu 24.04 `.deb` in a podman container. The Fedora RPM is built on the Mac in the `fedora-builder:45` container using `fbuild` from the separate buildhost repo (`fbuild ~/"Documents/Coding Projects/ReaderDeck" linux/scripts/build-rpm.sh`, which needs Docker), and installs with `sudo dnf install ./readerdeck-<version>-*.fc45.x86_64.rpm`. The Flatpak is built with `flatpak-builder` from `linux/flatpak/local.readerdeck.ReaderDeck.yml`; the docs record it as written but not yet built.
 - **Mac**: the app is ad-hoc signed and not notarised; copy it to `/Applications`.
 - **Android**: sideload the APK.

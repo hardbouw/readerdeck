@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         if (s.WindowMaximized) WindowState = WindowState.Maximized;
         SetSidebarVisible(s.SidebarVisible);
         Drop += OnDrop;
+        Activated += (_, _) => UpdateDefaultStatus();  // back from Windows Settings
         Closing += OnClosing;
         UpdateAll();
     }
@@ -351,6 +352,7 @@ public partial class MainWindow : Window
 
     private void UpdateWelcome()
     {
+        UpdateDefaultStatus();
         var recent = AppSettings.Current.Recent.Where(File.Exists).Take(8).ToList();
         RecentList.ItemsSource = recent;
         RecentHeader.Visibility = recent.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -622,6 +624,79 @@ public partial class MainWindow : Window
         SidebarMenu.IsChecked = visible;
         if (visible) SyncThumbSelection();
     }
+
+    // ---------------------------------------------------------------- default PDF app
+
+    private enum DefaultBannerKind { None, Offer, Steps, Done }
+    private DefaultBannerKind _defaultBanner;
+
+    /// <summary>Shows once, on the first start of an installed ReaderDeck that is not the default PDF app.</summary>
+    internal void OfferDefaultOnce()
+    {
+        if (AppSettings.Current.DefaultAppOffered || DefaultPdfApp.State() != DefaultPdfState.OtherApp) return;
+        AppSettings.Current.DefaultAppOffered = true;
+        AppSettings.Current.Save();
+        ShowDefaultBanner(DefaultBannerKind.Offer);
+    }
+
+    private void ShowDefaultBanner(DefaultBannerKind kind)
+    {
+        _defaultBanner = kind;
+        DefaultBanner.Visibility = kind == DefaultBannerKind.None ? Visibility.Collapsed : Visibility.Visible;
+        DefaultYesButton.Visibility = kind is DefaultBannerKind.Offer or DefaultBannerKind.Steps ? Visibility.Visible : Visibility.Collapsed;
+        DefaultYesButton.Content = kind == DefaultBannerKind.Steps ? "Open Settings again" : "Make default";
+        DefaultNoButton.Content = kind == DefaultBannerKind.Offer ? "No thanks" : "Close";
+        DefaultText.Text = kind switch
+        {
+            DefaultBannerKind.Offer => $"Open PDFs in ReaderDeck when you double-click them? They open in {DefaultPdfApp.CurrentAppName() ?? "another app"} now.",
+            DefaultBannerKind.Steps => "In Windows Settings, click the app shown for .pdf, choose ReaderDeck, then click Set default.",
+            DefaultBannerKind.Done => "ReaderDeck is now your default PDF app.",
+            _ => "",
+        };
+    }
+
+    /// <summary>The status on the welcome page, and the banner once the user has made the change in Settings.</summary>
+    private void UpdateDefaultStatus()
+    {
+        bool waiting = _defaultBanner is DefaultBannerKind.Offer or DefaultBannerKind.Steps;
+        if (!waiting && _model.State != LoadState.Empty) return;
+        var state = DefaultPdfApp.State();
+        if (waiting && state == DefaultPdfState.Default) ShowDefaultBanner(DefaultBannerKind.Done);
+        DefaultStatus.Text = state switch
+        {
+            DefaultPdfState.Default => "ReaderDeck is your default PDF app.",
+            DefaultPdfState.OtherApp => $"PDFs open in {DefaultPdfApp.CurrentAppName() ?? "another app"}. To change that, use Tools › Make ReaderDeck the default PDF app.",
+            _ => "",
+        };
+    }
+
+    private void ToolsMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        bool isDefault = DefaultPdfApp.State() == DefaultPdfState.Default;
+        DefaultMenu.Header = isDefault ? "ReaderDeck is the default _PDF app" : "Make ReaderDeck the default _PDF app…";
+        DefaultMenu.IsChecked = isDefault;
+    }
+
+    private void MakeDefault_Click(object sender, RoutedEventArgs e)
+    {
+        switch (DefaultPdfApp.State())
+        {
+            case DefaultPdfState.Default:
+                ShowDefaultBanner(DefaultBannerKind.Done);
+                break;
+            case DefaultPdfState.NotInstalled:
+                MessageBox.Show(this, "This copy of ReaderDeck runs from a folder and isn't installed, so Windows can't use it as the default PDF app.\n\n" +
+                    "Install ReaderDeck with its setup program, then try again.", "ReaderDeck", MessageBoxButton.OK, MessageBoxImage.Information);
+                break;
+            default:
+                ShowDefaultBanner(DefaultBannerKind.Steps);
+                if (!DefaultPdfApp.OpenSettings())
+                    DefaultText.Text = "Open Windows Settings › Apps › Default apps › ReaderDeck, then choose ReaderDeck for .pdf.";
+                break;
+        }
+    }
+
+    private void DefaultNo_Click(object sender, RoutedEventArgs e) => ShowDefaultBanner(DefaultBannerKind.None);
 
     // ---------------------------------------------------------------- edit menu
 

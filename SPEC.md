@@ -21,8 +21,9 @@ signing is enough.
 Windows was planned as WinUI 3 and built with WPF instead: the Windows app
 must copy to another PC and run with nothing installed. WPF publishes
 self-contained with no extra runtime, while WinUI 3 also needs the Windows App
-SDK runtime (bundling it is possible but more fragile). Deliverables: an MSI
-installer and a portable zip.
+SDK runtime (bundling it is possible but more fragile). Deliverable: a per-user
+setup program (NSIS), which replaced the planned MSI because it needs no
+administrator rights and is built on the Mac.
 
 ## Features (basics only)
 

@@ -126,7 +126,7 @@
                 <Separator />
                 <MenuItem Header="_Delete page" Click="DeletePage_Click" />
             </MenuItem>
-            <MenuItem Header="_Tools">
+            <MenuItem Header="_Tools" SubmenuOpened="ToolsMenu_Opened">
                 <MenuItem Header="_Select &amp; fill forms" Click="ToolMenu_Click" Tag="Select" />
                 <MenuItem Header="_Highlight" Click="ToolMenu_Click" Tag="Highlight" />
                 <MenuItem Header="_Underline" Click="ToolMenu_Click" Tag="Underline" />
@@ -136,6 +136,8 @@
                 <MenuItem Header="Add te_xt" Click="ToolMenu_Click" Tag="Text" />
                 <Separator />
                 <MenuItem Header="Si_gnatures…" Click="ManageSignatures_Click" />
+                <Separator />
+                <MenuItem Header="Make ReaderDeck the default _PDF app…" Click="MakeDefault_Click" x:Name="DefaultMenu" />
             </MenuItem>
             <MenuItem Header="_Help">
                 <MenuItem Header="Keyboard shortcuts" Click="Shortcuts_Click" />
@@ -344,6 +346,18 @@
 
             <!-- document area -->
             <DockPanel Grid.Column="3">
+                <!-- default PDF app: the one-time offer, then what to click in Windows Settings (ShowDefaultBanner in MainWindow.xaml.cs) -->
+                <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" x:Name="DefaultBanner"
+                        Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource DividerBrush}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <Button x:Name="DefaultYesButton" Content="Make default" Click="MakeDefault_Click" />
+                            <Button x:Name="DefaultNoButton" Content="No thanks" Click="DefaultNo_Click" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <TextBlock x:Name="DefaultText" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </DockPanel>
+                </Border>
                 <Border DockPanel.Dock="Top" Style="{StaticResource Banner}" x:Name="SignedBanner" Background="#FFE7F3E8" BorderBrush="#FFB9DDBC">
                     <TextBlock Foreground="#FF1E4620" TextWrapping="Wrap">
                         <Run FontFamily="{StaticResource IconFont}" Text="&#xE72E;" />
@@ -384,6 +398,8 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock x:Name="DefaultStatus" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                                       Opacity="0.7" FontSize="12" Margin="0,26,0,0" />
                         </StackPanel>
                     </Grid>
 
