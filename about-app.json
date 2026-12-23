@@ -5,5 +5,5 @@
   "about": "A small, fast PDF reader built on PDFium, the engine used in Chrome: fill in forms, sign, mark up and print, with no accounts or cloud. A native app on every platform.",
   "paid": false,
   "order": 50,
-  "url": ""
+  "url": "https://github.com/hardbouw/readerdeck"
 }
